@@ -1,113 +1,80 @@
-# SpatialMAS researcher guide
+# Run a participant session
 
-**SpatialMAS** provides ready-made multi-agent scenarios on desktop and an OpenXR implementation for headset testing, plus Python, Max/MSP, or C++ control over Wi-Fi. Validate your headset build before an experiment. Apple Vision Pro integration remains experimental and requires a platform provider.
+SpatialMAS researcher handbook for the 0.1.0 research prototype and recording schema 2. Use the app build supplied for your device. A first practice run takes you from choosing a scene to opening its recording on your computer.
 
----
+## Choose your equipment
 
-## 1. Launching & Navigating in Under 2 Minutes
+- **To measure a physical reach**, use the delivered headset app on a compatible hand-tracking headset. Enable hand tracking, launch SpatialMAS and check that you can see your hands and pinch a movable cube. On a configured Quest, the app requests mixed-reality passthrough. Turn your head and listen to an object from two positions to check spatial sound.
+- **To study desktop interaction**, launch the delivered desktop app and use a keyboard and mouse. You can move the camera, manipulate objects and record their paths. A desktop camera and pointer do not measure the participant’s physical head or hand. For the hand-distance exercise on a desktop, use the supplied example recordings or files recorded on a headset.
+- **To collect the files**, have a computer with a browser on the same trusted lab network as the app. For a standalone headset handoff, have the paired left Touch controller ready and practise recovering researcher access before the participant arrives.
 
-### On a Configured Meta Quest / OpenXR Headset
-1. Put on the headset and launch **SpatialMAS**.
-2. The application starts in **Mixed Reality (MR Passthrough) Mode** so you can see your physical laboratory room, with the simulation arena centered at chest height (1.2 m high, 0.8 m in front of you).
-3. **Physical Head Listening**: Your headset position automatically drives the 3D `AudioListener`. Walk around the arena or turn your head to hear spatialized sound synthesis from each agent.
-4. **Tracked hands.** Reach out and pinch an interactive cube to grab it. In Swarmalators, you can also aim at a distant cube and pinch when the faint grab ray appears. The cube comes directly to your hand. Rotate your wrist to turn it and release the pinch to let go. The rig also accepts tracked controller input.
+## Set up the scene
 
-### On Desktop (Windows / macOS / Linux — Game-Like Controls)
-1. Press **Play** in Unity or launch the standalone executable.
-2. **Walk / Fly Around Arena**: Press **`W` `A` `S` `D`** (or **Arrow Keys**) and **`E` / `Q`** (Up/Down) at any time—**no need to hold a mouse button to walk**! Hold **`Left Shift`** to sprint or **`Left Ctrl`** for slow precision movement.
-3. **Camera Look, Pan & Zoom**:
-   - Desktop starts in the isometric **Orthographic** view. Hold **Right Mouse Button (`RMB`)** and move the mouse to orbit. Scroll to zoom. Choose **Perspective** in the **View** row for a first-person view. In Perspective, right drag looks around and **`F`** toggles cursor lock.
-   - Hold **Middle Mouse Button (`MMB`) + Mouse Move** to pan laterally/vertically, and use the **Scroll Wheel** to zoom in/out.
-   - Press **`C`** at any time to center and reset the camera.
-4. **Grab & Click Agents**:
-   - **Hover** over any agent to inspect its ID, shape, and 3D coordinates at the bottom of the screen.
-   - In the **Drag** row, choose **Face plane** or **Camera plane** independently of the view. Left-drag a movable object. Hold **`Alt + Left-Click`** to force-drag an autonomous agent.
-   - **Face plane** previews the selected face and its two movement axes. Non-cubes use a world-aligned box preview. A top face keeps height fixed. A side face keeps motion in that side's plane. The chosen plane and grab offset are fixed until release. Scroll depth, camera navigation, and object rotation are suspended during face-plane capture.
-   - **Camera plane** follows the current view. Scroll while holding an object to change its depth, or press **`R`** while holding an agent to rotate it by 90°. Dragging a non-cube shows the translucent camera-facing cue until release.
+1. **Open the controls.** On the headset, touch the raised launcher on the back of your left hand with your right index finger for about one second. Point and pinch to select a control, or aim a tracked controller and press its trigger. The panel header shows the active scene, simulation state and recording status. On desktop, use the on-screen researcher controls.
+2. **Choose the layout.** In the headset’s **Setup** tab, select **Next: Compact** or **Next: Room Layout**. Use **Spawn Next Scenario Here** if you want the next scene to appear ahead of you. These settings take effect on the next load or reset. In **Run**, select a scene and confirm the switch, or choose **Reset Scenario** to reload the current one. On desktop, a number key selects the scene.
+3. **Set the trial conditions.** Choose a preset if available and check the group’s position and motion. Write down the scene, physical layout, preset and any speed setting you use for the trial. Changing layouts can change object sizes and default speeds. For example, Crowd Avoidance starts at 0.65 m/s in Compact and 1.2 m/s in Room Layout.
+4. **Position the panel.** In the headset, aim at the title or a blank area until the four-arrow marker appears. Pinch and hold to move the panel sideways, up, down, closer or farther away. Release to place it. Choose **Pin in room** or **Follow user**. **Recenter** brings the panel back in front of you. To close or recall it in researcher mode, repeat the hand-launcher gesture.
 
----
+### Align with a physical reference if your study uses one
 
-## 2. Use the researcher panel in XR
+For a hand-to-object distance within SpatialMAS, both positions already share a coordinate frame. For comparison with an external tracking system, identify a physical reference point and orientation that both systems can observe.
 
-### Open, close, and select controls
+In **Setup**, unlock the calibration reference. Use **Move** to place the marker on the reference point. Use **Rotate** to align its axes by twisting your hand on the marker or dragging an axis ring on desktop. For quarter-turns, select **Local** or **World**, choose an axis and press **−90°** or **+90°**. Check **Pose details** and lock the reference. You can hide the marker and keep its frame active.
 
-Bring your right index fingertip toward the back of your left hand. When the raised launcher appears, touch its outward face and hold for about one second until the progress bar fills. Repeat the gesture to close an open panel or recall a closed panel in front of you. You can also select **Close** in the panel header.
+The reference starts visible and locked at world zero. Each change is recorded as a revision. Raw poses stay in world coordinates. For external analysis, use the calibration revision recorded with each sample and check alignment again if the tracking origin changes. Synchronise external clocks separately. Quest room alignment after headset wake has been checked on device. The newer reference controls have passed focused software checks and are awaiting headset feedback. Verify alignment in your own setup before collecting participant data.
 
-Point at a control and pinch to select it. With a tracked controller, aim and press the trigger. The header shows the active scenario, whether it is running or paused, and whether recording is active.
+## Record the task
 
-### Move the panel
+**Headset.** Open **Session** and check the status. If a practice recording is running, select **Stop recording** to finish it. Select **Start recording** to begin a fresh participant session. In Crowd Avoidance, for example, ask the participant to reach one hand into the moving group, pause, then withdraw it.
 
-1. Aim at the title or a blank part of the panel until the four-arrow marker appears.
-2. Pinch and hold. Sweep sideways to move the panel around you, aim higher or lower to adjust height, or push your hand away from your head or pull it closer to change distance. A sideways sweep at a steady hand-to-head radius preserves panel distance.
-3. Release to finish placing the panel. You can continue dragging if your ray leaves the panel while you hold the pinch.
+**Participant handoff.** Select **Participant Mode** to hide the panel and its hand launcher. Simulation and recording continue. To recover the panel on a standalone Quest, hold **X and Y together on the left Touch controller** for about two seconds, then release both. With a keyboard attached to the computer running the app, use **F8**. In **Session**, select **Stop recording** when the task is complete.
 
-In follow mode, the panel responds gradually to larger changes in head position and direction while retaining your chosen distance. Select **Pin in room** to anchor it at its current pose. Select **Follow user** to resume following. **Recenter** brings the panel in front of you at the configured default distance, normally 1.25 m.
+**Desktop.** Use **Start CSV [L]** or press **L**. Ask the participant to do the desktop task, for example dragging a cube from the centre to the edge of the group. Choose **Stop CSV [L]** or press **L** again to finish. Each start creates a separate session.
 
-### Find the right tab
+Switching scenes clears the current objects and their audio. The active recording, calibration and OSC connection continue across the switch. A session can therefore contain several scenes or presets. Use the events file to locate trial boundaries.
 
-- **Run** opens first. Choose a scenario and confirm the switch, choose an available preset, pause or resume the simulation, or reset the active scenario.
-- **Setup** holds the layout and spawn controls for the next scenario load or reset, along with the calibration reference, **MR / VR**, and **Agent IDs** controls. **Clear All** asks for confirmation before removing the current agents, boundaries, and arrows and stopping their audio.
-- **Session** holds **Start recording** or **Stop recording**, session information, and the Wi-Fi download address. Select **Show Diagnostics** to inspect device, frame-rate, OSC, and agent information.
+## Keep the complete recording
 
-### Hand the headset to a participant
+1. Stop the recording. Leave the app running and the headset awake. Read the Wi-Fi download address from **Session** on the headset or the desktop researcher display.
+2. Open that address in the lab computer’s browser. The app serves the files over HTTP to devices that can reach it. Use a trusted lab network.
+3. Find the session by its UTC timestamp and choose **Download session ZIP**. If the button is missing, confirm recording has stopped and refresh the page. Extract the archive and keep all six files together.
 
-Select **Participant Mode** to hide the panel and its hand launcher. To return to researcher mode, hold **X and Y together on the left Touch controller** for about two seconds, then release both. If you are operating the Unity Editor or PC app from a keyboard, use **F8**. Recovery recalls the panel in front of you.
+- **session_metadata.json** lists the session ID, recording schema, file inventory, configuration and coordinate conventions.
+- **xr_embodiment.csv** contains head and hand poses, tracking flags, scenario and layout context, and calibration and tracking revisions.
+- **object_state.csv** contains the positions, orientations and dimensions of agents, boundaries and arrows sampled alongside the participant.
+- **session_events.csv** records changes such as scene switches, parameter or preset changes, and tracking events.
+- **calibration.csv** contains the initial calibration reference and its revisions.
+- **osc_traffic.csv** records incoming and outgoing Open Sound Control messages.
 
-Simulation and recording continue in their current states when you enter Participant Mode. To end a participant recording, recover the panel and select **Stop recording** in **Session**.
+## Analyse a reach
 
-## 3. Scenarios, physical layouts, and calibration reference
+On the website, open **Docs → Analyse a recording**. For the offline exercise, extract the researcher kit on your lab computer and open **analysis/index.html** in your browser.
 
-Use the researcher panel on the headset or the keyboard shortcuts below on desktop.
+Select **My SpatialMAS recording files**. Choose **xr_embodiment.csv** and **object_state.csv** from the same headset session. Older exports may include the session ID in their filenames. The browser processes the files on your computer. To practise using the two supplied recordings, choose **Example · Crowd Avoidance**.
 
-- **Keys `0` – `5` (or Scenario Buttons)**:
-  - **`0`**: *External OSC Mode* (Waits for Python/Max/C++ commands on UDP port `6011`)
-  - **`1`**: *Crowd Navigation & Human Avoidance* (Walk through the crowd to observe agents dispersing around your body!)
-  - **`2`**: *3D Swarmalators* (Coupled swarming & color/musical phase synchronization, with 5 instant preset buttons)
-  - **`3`**: *Orbital Attractors & Repellers* (Grab the Cyan Attractor cubes and Red Repeller cubes to reshape agent orbits)
-  - **`4`**: *Musical Encounters*. Move either red cube near another musical agent until its translucent detection sphere turns yellow. Hold it in range to hear its note sustain, or pull it away to hear the note release. Grab the green center diamond to move the arena and its autonomous spheres together. The two red cubes stay where you placed them.
-  - **`5`**: *Self-Assembly* (Watch 6-face musical cubes assemble autonomously, or grab and snap them together yourself!)
-- **Key `Space`**: Pause / Resume the active scenario.
-- **Key `R`**: Reset and re-seed the active scenario.
-- **Key `Tab` or `M` (or `[MR / VR]` button)**:
-  - Switches instantly between **MR Passthrough** and **VR Immersive Studio** (dark studio backdrop with a holographic reference floor grid).
-- **Key `I` (or `[Show IDs]` button)**: Toggle floating 3D Agent ID labels above every agent.
-- **Key `H` (or `[Hide]` button)**: Show / Hide the Researcher Control Panel.
-- **Next Compact / Next Room Layout**: Choose a physical configuration for the next scenario load/reset. These presets specify sizes and speeds in meters and meters/second; they do not resize the current scene or participant.
-- **Spawn Next Scenario Here**: Sets the next spawn center ahead of you. Load/reset to apply it.
+The lesson joins rows on `SessionId` and `SampleId`, keeps valid coordinates and tracked head and right-hand samples, and finds the distance from the right hand to the nearest agent centre. The results give the smallest distance in each occupied half-second. One close sample can qualify an interval. A centre distance by itself does not establish physical contact.
 
-### Calibration reference
+For your own analysis, use `ElapsedMs` for timing. The recorder targets 50 Hz and can take at most one sample per frame. Positions and dimensions are in metres, in world axes X right, Y up, Z forward. World rotations are quaternions in `x,y,z,w` order. Separate trials by their recorded scene, layout and events before comparing conditions.
 
-In **Setup**, the calibration section shows the marker's visibility and lock state. The marker starts visible and locked at world zero. **Unlock** enables pose controls. **Hide** removes the marker and prevents grabbing. An unlocked hidden marker can still be placed, stepped, or reset from the panel. **Pose details** shows world position in meters and orientation in degrees, including while locked.
+## Scenes in the installed app
 
-**Move** lets you drag the marker without changing its orientation. Desktop scroll adjusts drag depth. In **Rotate**, twist your hand while holding the marker in XR or drag a colored axis ring on desktop. Both rotate around the marker's origin. For exact steps, select **Local** or **World**, choose **X**, **Y**, or **Z**, then press **−90°** or **+90°**. The selected axis appears as a colored, labeled line. Local axes follow the marker orientation. World axes follow the scene. Locking ends a drag at the last applied pose.
+The current prototype defines five built-in simulations and a separate external-control mode. Check the **Run** menu in your delivered build for its available scenarios. Crowd Avoidance, Swarmalators and Musical Encounters also have simplified browser examples.
 
----
+- **1 · Crowd Avoidance.** Extend a hand towards the moving pyramids to see them steer away. A pyramid’s sound pulses faster as it approaches the headset.
+- **2 · Swarmalators.** Move a coloured cube and follow the rhythm of its neighbours. Aim at a distant cube and pinch when the faint grab ray appears to bring it to your hand. Presets include **Static Sync** and **Static Async**.
+- **3 · Attractors** (Orbital Attractors & Repellers). Move a cyan attractor to change the centre of nearby orbits. A red repeller can reverse the direction of an orbiting sphere.
+- **4 · Musical Encounters.** Bring either red cube close to another object. The cube’s halo turns yellow and a note sustains while a neighbour stays in range. The green diamond moves the arena and its autonomous spheres together. The red cubes stay where you placed them.
+- **5 · Self-Assembly.** Grab and dock cubes face to face to build a structure, then listen as its connected cubes play together.
+- **0 · External OSC.** Select this empty scene for an add-on that creates its own objects, such as Sound Orbits. A controller that changes a built-in scene needs that scene active instead.
 
-## 4. Record and download session data
+## Desktop controls
 
-Open **Session** on the XR panel and check the recording status. If recording is already active, the panel shows **Stop recording**. Select **Start recording** to start a new session when recording is off. On desktop, press **L** to start or stop recording.
+- **Look and move.** The desktop starts in an isometric **Orthographic** view. Right-drag to orbit, middle-drag to pan and scroll to zoom. Choose **Perspective** to look around with right-drag or use **F** for cursor lock. Move with **W/A/S/D** or the arrow keys, and **E/Q** for up/down. Hold **Shift** to move faster or **Ctrl** for fine motion. **C** resets the camera.
+- **Manipulate objects.** Hover to see the object ID and position. Left-drag a movable object, or hold **Alt** while dragging an autonomous agent. In **Face plane**, the highlighted face sets the two movement axes. In **Camera plane**, scroll while holding an object to change depth, or press **R** while holding an agent to turn it 90°.
+- **Control the scene.** Use **0–5** to select a scenario, **Space** to pause or resume, and **R** with no object held to reset. **I** toggles agent IDs, **H** toggles the controls, and **Tab** or **M** switches MR/VR display modes. The desktop MR view uses a grid preview.
 
-SpatialMAS records five CSV files and one metadata JSON per session:
+## Use an optional controller
 
-1. `osc_traffic_`: Raw incoming/outgoing OSC messages.
-2. `xr_embodiment_`: Head/hand world poses, full rotations, tracking validity, simulation/desktop source, scenario/layout, and calibration/tracking revisions.
-3. `object_state_`: Sampled agents, boundaries, and arrows with actual world poses and physical dimensions.
-4. `calibration_`: Initial reference pose and subsequent changes, including lock/visibility.
-5. `session_events_`: Scenario, parameter/preset, calibration, and tracking-frame changes.
-6. `session_metadata_*.json`: Schema version, coordinate conventions, configuration and file inventory.
+In the researcher kit, open **osc-starter/README.txt** to check the connection and adjust the sphere count in Musical Encounters. If you received this starter separately, extract it first. For Sound Orbits, open a terminal in the folder containing **sound-orbits.py**. Use `python3 sound-orbits.py --preview` to rehearse offline (on Windows, use `py -3`). For a live run, select **External OSC** in SpatialMAS, then run `python3 sound-orbits.py --host HEADSET_IP --reply-ip LAPTOP_IP`, replacing both names with the lab devices’ addresses.
 
-Download all six files for a session. Join object and participant rows by `(SessionId, SampleId)`; their timestamps match. Positions and dimensions are Unity-world meters, rotations are world quaternions `x,y,z,w`. Sampling targets 50 Hz but is frame-limited; use actual `ElapsedMs` values. Exclude untracked-hand samples from measured-hand analysis. Changing the reference never rewrites raw world data. See the [coordinate/recording contract](ARCHITECTURE.md#5-physical-coordinate-and-calibration-contract) for reference-relative conversion and motion-capture alignment.
-
-Each time you start recording, SpatialMAS creates a new session and keeps previous recordings.
-
-### Download logs to your laptop
-
-1. Stop recording to finalize the session files. Leave SpatialMAS open so it can serve the downloads.
-2. Find the Wi-Fi download address on **Session** in XR or on the desktop researcher HUD. On a laptop connected to the same network, open that address in a browser.
-3. Download the five CSV files and the metadata JSON for the same session.
-
-### Scenario changes and OSC activity
-
-Select a different scenario in the XR panel, the desktop HUD, or with a number key. The confirmation explains that switching clears the current agents, boundaries, arrows, and their audio. Select Cancel to keep the current world. External OSC opens with an empty world ready for controller commands. Clear All also asks for confirmation. Calibration, the active recording, and the OSC connection carry across these actions.
-
-The OSC IN and OSC OUT lights flash independently for incoming and outgoing traffic and appear steady during a stream. An OSC handshake, telemetry stream, or command can produce activity. The diagnostic counters show the cumulative traffic. During a recording, look for scenario_switch and clear_all in session_events.csv to see the timestamp, source, scenario IDs, and cleanup counts.
+Keep the computer and headset on the same trusted network. Use the app’s IP as the destination and the computer’s Wi-Fi IP for replies. A handshake directs the app’s outgoing feedback to that computer. Reconnect your usual controller afterwards. Use **Show Diagnostics** in **Session** to inspect traffic while troubleshooting. For help with a delivered build or add-on, email **support@spatialmas.com** with the device, scene and step where you need assistance.

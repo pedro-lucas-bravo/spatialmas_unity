@@ -43,13 +43,7 @@ All runtime and saved poses use Unity XYZ (X right, Y up, Z forward), meters, an
 - **[Researcher guide](./docs/USER_GUIDE_RESEARCHERS.md)** for headset and desktop controls, scenarios, and recording. [Download the PDF](./docs/compiled/spatialmas-researcher-guide.pdf).
 - **[Master AI Implementation Plan (`SPATIALMAS_IMPLEMENTATION_PLAN.md`)](./SPATIALMAS_IMPLEMENTATION_PLAN.md)**
 
-Update the researcher guide when user-facing features or controls change. The guide is the Markdown source for web and PDF editions. To generate standalone HTML from the repository root with Pandoc, run:
-
-```sh
-pandoc docs/USER_GUIDE_RESEARCHERS.md --standalone --toc --metadata pagetitle="SpatialMAS researcher guide" -o docs/spatialmas-researcher-guide.html
-```
-
-Open the HTML in a browser to print it to PDF. The HTML is generated beside the guide so its relative links to other project documentation resolve within the repository. Keep the Markdown as the editable source.
+Update the researcher guide when client controls or file formats change. Its title and instructions are the common source for the website’s **Run a participant session** page and the PDF in `docs/compiled/`. To refresh both, follow **Release the researcher handbook and kit** in the website repository’s README. Deliver the matching researcher kit ZIP alongside the app build. It includes the PDF, the offline analysis workbook, the OSC add-ons and the Quarto lab.
 
 ---
 
