@@ -54,7 +54,7 @@ Use this guide to prepare an activity, collect participant data and check the fi
 
     To run a trial from your own software, follow the [external controller connection guide](connect.html#connection). Keep the appropriate built-in scenario active if your program controls it. To start with an empty scene, press **0** for **External OSC**, as in [Sound Orbits](python-controller.html#run).
 3. **Check the participant’s controls.** Left-drag a movable object. Right-drag to orbit in the default orthographic view, middle-drag to pan and scroll to zoom. For a first-person task, select **Perspective** and check the starting viewpoint. Use **C** to recenter. In **Camera plane** drag mode, scroll while holding an object to change its depth.
-4. **Check the data you need.** Make a [short test recording](docs.html#desktop) while moving an object and changing the view. Check the object’s path in `object_state.csv` and the virtual camera viewpoint in `xr_embodiment.csv` (`HeadSource = DesktopCamera`). Physical head and hand tracking require the headset.
+4. **Check the data you need.** Make a [short test recording](docs.html#desktop) while moving an object and changing the view. Check the object’s path in `object_state.csv`. In `xr_embodiment.csv`, use `HeadPos*` and `HeadRot*` for the virtual camera’s position and orientation. In a mouse-and-keyboard session, `HeadSource` is `DesktopCamera` and `HeadTracked` is 0. The camera pose is still usable for viewpoint analysis. Both hand tracking flags are 0. Ignore the hand pose and pinch fields for those rows, even when the pose columns contain numbers. Follow mouse-driven object movements in `object_state.csv`.
 
 ### Record the participant session and export the data {#desktop-recording}
 
@@ -76,7 +76,7 @@ The following files are included in the ZIP. See [Data Dictionary for Session Fi
 | File | What it tells you |
 |------|-------------------|
 | `session_metadata.json` | The session identifier, recording format, starting configuration and how to interpret coordinates. |
-| `xr_embodiment.csv` | The viewpoint and tracking data at each sample, including head and hand positions, orientations, tracking flags and scene context. |
+| `xr_embodiment.csv` | Quest records the participant’s head and tracked hand positions and orientations. Desktop records the virtual camera’s position and orientation. Both include timing, tracking flags and scene information. |
 | `object_state.csv` | Which objects were present and their recorded positions, orientations and dimensions at each sample. |
 | `session_events.csv` | When the app logged changes such as a scene switch, preset change or tracking-origin update. |
 | `calibration.csv` | The starting spatial reference and its revisions during the session. |
@@ -177,6 +177,16 @@ The JSON file describes one session. JSON groups related values inside named obj
 
 One row per captured sample, after the scene has updated. A pose gives an origin’s position and orientation. A tracked hand pose describes one point and orientation for that hand. Individual finger joint positions are outside this file’s schema. Positions use metres along world X (right), Y (up) and Z (forward). Orientation is a quaternion. Read its four components in X, Y, Z, W order. CSV flags use 1 for true and 0 for false.
 
+**Quest and desktop recordings**
+
+| Data | Quest | Desktop with mouse and keyboard |
+|:---|:---|:---|
+| Viewpoint | The app camera follows the headset. For physical head measurements, use samples with `HeadSource = XRTracked` and `HeadTracked = 1`. | `HeadPos*` and `HeadRot*` describe the virtual camera. `HeadSource = DesktopCamera` and `HeadTracked = 0` are expected. |
+| Hands and pinch input | Use the tracking flag for each hand. A tracked pose may come from a hand root or a tracked device on that side. Record which input method the participant used. | `LHandTracked` and `RHandTracked` are 0. Hand positions can contain camera-relative placeholders that move with the camera. Skip the position, orientation and pinch fields for untracked hands. |
+| Tracking frame | The headset can log tracking-origin updates. Use `TrackingRevision` and the `tracking_frame` event to interpret changes in the tracking frame. | Tracking-frame fields describe the app’s coordinate setup. They do not indicate physical head or hand tracking. |
+
+**On both devices**, `xr_embodiment.csv` gives the time, scene and layout at each sample. Use `object_state.csv` for virtual object positions, orientations and dimensions. Match the two files on `SessionId` and `SampleId`. Both devices use the same export formats for session events, calibration and OSC traffic.
+
 | Field | What it records |
 |:---|:---|
 | `TimestampISO` | UTC date and time when the app logged the row, from the recording device’s clock. |
@@ -199,10 +209,10 @@ One row per captured sample, after the scene has updated. A pose gives an origin
 | `HeadPosX_m`, `HeadPosY_m`, `HeadPosZ_m` | World position of the app viewpoint, in metres. On Quest this follows the headset. On desktop it follows the virtual camera. |
 | `HeadRotX`, `HeadRotY`, `HeadRotZ`, `HeadRotW` | World orientation of the same viewpoint. |
 | `LHandTracked`, `RHandTracked` | Per-side tracking flag. A tracked XR hand supplies its root pose when available. A fallback may use a tracked device on that side. The file has no separate column identifying that fallback. For a hand-tracking study, record the input method used. |
-| `LHandPosX_m`, `LHandPosY_m`, `LHandPosZ_m` | Left hand’s reported world position in metres. Use samples with `LHandTracked = 1`. With tracking lost, placeholder positions may still be present. |
+| `LHandPosX_m`, `LHandPosY_m`, `LHandPosZ_m` | Left hand’s reported world position in metres. Use samples with `LHandTracked = 1`. With tracking unavailable, including on desktop, a placeholder may still be present. |
 | `LHandRotX`, `LHandRotY`, `LHandRotZ`, `LHandRotW` | Left hand’s reported world orientation. Use the left tracking flag to exclude unavailable poses. |
 | `LPinch` | 1 when the app reports an active pinch or grab input for the tracked left side. This is a binary interaction state. |
-| `RHandPosX_m`, `RHandPosY_m`, `RHandPosZ_m` | Right hand’s reported world position in metres. Use samples with `RHandTracked = 1`. With tracking lost, placeholder positions may still be present. |
+| `RHandPosX_m`, `RHandPosY_m`, `RHandPosZ_m` | Right hand’s reported world position in metres. Use samples with `RHandTracked = 1`. With tracking unavailable, including on desktop, a placeholder may still be present. |
 | `RHandRotX`, `RHandRotY`, `RHandRotZ`, `RHandRotW` | Right hand’s reported world orientation. Use the right tracking flag to exclude unavailable poses. |
 | `RPinch` | 1 when the app reports an active pinch or grab input for the tracked right side. |
 | `TrackingOriginPosX_m`, `TrackingOriginPosY_m`, `TrackingOriginPosZ_m` | World position of the tracking origin that places tracked poses in the scene, in metres. |
