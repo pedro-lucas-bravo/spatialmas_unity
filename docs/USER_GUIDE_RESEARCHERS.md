@@ -310,7 +310,7 @@ Each row is an [Open Sound Control (OSC)](what-is-osc.html) message logged by Sp
 | `ElapsedMs` | Milliseconds since this recording began, from a monotonic timer. Use differences between these values to measure intervals within the session. |
 | `SessionId` | Unique recording identifier. Match this value across files from the same session. |
 | `Direction` | `IN` for a message received by SpatialMAS, `OUT` for an outgoing message logged by its OSC router. |
-| `OscAddress` | OSC address path identifying the message or command, such as `/test/alive`. |
+| `OscAddress` | OSC address of the logged message, such as `/connect` for the incoming request or `/test/alive/` for the outgoing reply. |
 | `Arguments` | Ordered argument values rendered as text in a single CSV field. Values are comma-separated and can be empty. Numbers may be rounded for text output. Use a CSV reader to preserve quoted fields. |
 
 </details>
