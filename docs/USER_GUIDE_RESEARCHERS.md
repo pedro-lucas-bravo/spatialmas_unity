@@ -39,7 +39,7 @@ Use this guide to prepare an activity, collect participant data and check the fi
 1. **Start a fresh recording.** In **Researcher Panel → Session**, stop any test recording, then select **Start recording**. Check that the panel reports that recording is active.
 2. **Help the participant put on the headset.** Give the participant the task instructions. If you want to hide the researcher controls, select **Participant Mode** before passing them the headset. The scene and data collection continue while the panel and hand launcher are hidden. Help the participant put on and adjust the headset, then check that they can see the scene before asking them to begin.
 3. **Finish the session.** If you used **Participant Mode**, hold **X and Y together on the paired left Touch controller** for about two seconds, then release both. Open **Session** and select **Stop recording**. The panel shows the last session ID.
-4. **Download the data.** Keep the app open and the headset awake. On the computer, enter the full **Log download address** shown under **Researcher Panel → Session** in the browser’s address bar, including the number after the colon. It may look like `http://192.168.1.42:8080/`. Use the address shown in your app. Select **Download session ZIP** beside the session’s start time (UTC). [Check the files](#keep-the-complete-recording) before starting the next participant.
+4. **Download the data.** Keep the app open and the headset awake. On the computer, enter the full **Log download address** shown under **Researcher Panel → Session** in the browser’s address bar, including the number after the colon. It may look like `http://192.168.1.40:8080/`. Use the address shown in your app. Select **Download session ZIP** beside the session’s start time (UTC). [Check the files](#keep-the-complete-recording) before starting the next participant.
 
 :::
 
@@ -61,7 +61,7 @@ Use this guide to prepare an activity, collect participant data and check the fi
 1. **Start a fresh recording.** If the panel shows **Stop CSV [L]**, click it to finish the previous recording. Click **Start CSV [L]** and check that the button changes to **Stop CSV [L]**. Each start creates a new session.
 2. **Set the participant up at the computer.** Seat the participant at the computer with the mouse and keyboard and give them the task instructions. Press **H** if you want to hide the researcher controls. The recorder continues to collect data while the panel is hidden. Check that the participant can see the scene before asking them to begin.
 3. **Finish the session.** Press **H** to restore the panel if needed, then click **Stop CSV [L]**. Leave the app open.
-4. **Download the data.** On the same computer, enter the full address beside **Wi-Fi CSV Logs** in your browser’s address bar. It may look like `http://192.168.1.42:8080/`. Use the address shown in your app. Select **Download session ZIP** beside the session’s start time (UTC). [Check the files](#keep-the-complete-recording) before the next participant.
+4. **Download the data.** On the same computer, enter the full address beside **Wi-Fi CSV Logs** in your browser’s address bar. It may look like `http://192.168.1.20:8080/`. Use the address shown in your app. Select **Download session ZIP** beside the session’s start time (UTC). [Check the files](#keep-the-complete-recording) before the next participant.
 
 :::
 
