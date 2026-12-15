@@ -179,6 +179,8 @@ The demonstration uses explicit Unity-world millimeters (50 mm spheres, 70 mm cu
 
 You can also run any script from `helping_sources/human_swarm_examples/python/` (e.g., `swarmalators/main.py` or `attractors_repellers/main.py`) directly against port `6011`!
 
+For a playable Python controller, try [Polyrhythms](../ExternalTools/examples/controllers/polyrhythms/README.md). Mix five spatial rhythms, choose a tempo, and clap along through five scored levels. Use tracked hands in External OSC mode or rehearse with a laptop microphone.
+
 For steps 2–4 of the [OSC bridge headset check](https://trello.com/c/LXGVDEUR), stop the verifier and run the interactive menu from the repository root:
 
 ```powershell

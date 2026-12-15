@@ -101,6 +101,18 @@ flowchart TD
 - **Decision**: Implement an asynchronous HTTP/1.1 server directly over `System.Net.Sockets.TcpListener` on port `8080`.
 - **Consequences**: Researchers can open `http://<headset-ip>:8080/` on any laptop/tablet browser on the same Wi-Fi network and download both `osc_traffic_*.csv` and `xr_embodiment_*.csv` with one click.
 
+### ADR-005 — Controller connectivity in Qualification and Verification
+
+**Decision, 7 December 2026.** Qualification supports a controller running on the operator’s computer and an installed SpatialMAS app. The two can run on the same computer, including a PC running the app over Quest Link, or on a computer and a standalone Quest on the same lab network. Sound Orbits is the workshop example for this workflow.
+
+**Current OSC behaviour.** SpatialMAS accepts OSC commands over UDP. More than one program can send commands, but the app has one active feedback destination. A new `/connect` replaces that destination. Exiting the script leaves it registered, and there is no `/disconnect` command. Reconnect the usual controller after a connection test. See the [OSC interface specification](OSC_API_SPECIFICATION.md) and [researcher instructions](USER_GUIDE_RESEARCHERS.md#use-an-optional-controller).
+
+**Website and workshop.** Display the controller source and provide the matching file to copy or download. Visitors run the code in a terminal on their own computer. Each example should identify the software to install, show how to check the installation, and list its own dependencies. Sound Orbits and the OSC starter use the Python 3 standard library. Show an offline rehearsal, then a connection check. The starter sends `/connect` to the app (UDP 6011 by default) and reports `Received OK from SpatialMAS.` after a matching reply reaches the computer. Browser-based code execution and webpage controls that launch a script or send live OSC are outside the Qualification scope. Visitors can still view illustrations and inspect existing recordings.
+
+**Reserved for Verification.** Investigate simultaneous controllers on different devices, independent feedback subscriptions, replies to the requesting controller, and explicit disconnect or expiry. One candidate is a lab-hosted browser interface with predefined controls that exchange OSC over WebSocket. A public-site connection and an in-browser programming environment would each require a separate decision. Shared multi-headset sessions also need separate evidence about participants, spatial alignment and timing.
+
+Before prioritising these capabilities, identify a lab or studio workflow that the single feedback destination prevents. Record which tools must act or receive feedback simultaneously, the current workaround and who can test the alternative. One candidate test is Sound Orbits with Python and a lab-hosted browser controller, on Quest Link and native Quest. Check that each receives the intended feedback, that one can disconnect while the other continues, and that coordinates and recordings retain their documented meaning.
+
 ---
 
 ## 4. Threading & Concurrency Model
