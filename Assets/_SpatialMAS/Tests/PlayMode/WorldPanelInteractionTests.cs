@@ -419,6 +419,20 @@ namespace SpatialMAS.Tests.PlayMode
         }
 
         [Test]
+        public void PanelBrandAndBracelet_UseStereoMaterialsWithoutCapturingInput()
+        {
+            var brand = Panel.Find("SpatialMAS").GetComponent<UnityEngine.UI.RawImage>();
+            Assert.IsInstanceOf<Texture2D>(brand.texture);
+            Assert.AreSame(Resources.Load<Material>("Mat_SpatialMAS_WorldUI"), brand.material);
+            Assert.IsFalse(brand.raycastTarget);
+            var launcher = _hud.transform.Find("Left Hand Researcher Button");
+            var label = launcher.GetComponentInChildren<TMPro.TextMeshProUGUI>(true);
+            Assert.IsTrue(label.enableAutoSizing);
+            Assert.AreSame(Resources.Load<Material>("Mat_SpatialMAS_WorldUISdf"), label.fontSharedMaterial);
+            Assert.IsFalse(label.raycastTarget);
+        }
+
+        [Test]
         public void PanelLabels_UseSharedStereoSdfMaterialAndDoNotInterceptPointers()
         {
             Assert.IsEmpty(Panel.GetComponentsInChildren<Text>(true));

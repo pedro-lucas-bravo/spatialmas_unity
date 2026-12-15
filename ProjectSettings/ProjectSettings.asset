@@ -294,7 +294,7 @@ PlayerSettings:
   m_AndroidBanners:
   - width: 320
     height: 180
-    banner: {fileID: 0}
+    banner: {fileID: 2800000, guid: 27fb06e8bbf6b5a43a57515a1a105c32, type: 3}
   androidGamepadSupportLevel: 0
   AndroidMinifyRelease: 0
   AndroidMinifyDebug: 0
@@ -302,7 +302,14 @@ PlayerSettings:
   AndroidAppBundleSizeToValidate: 150
   AndroidReportGooglePlayAppDependencies: 1
   androidSymbolsSizeThreshold: 800
-  m_BuildTargetIcons: []
+  m_BuildTargetIcons:
+  - m_BuildTarget:
+    m_Icons:
+    - serializedVersion: 2
+      m_Icon: {fileID: 2800000, guid: 741e3d3df9b53214f8a3486bdffaf0b1, type: 3}
+      m_Width: 128
+      m_Height: 128
+      m_Kind: 0
   m_BuildTargetPlatformIcons:
   - m_BuildTarget: iPhone
     m_Icons:
@@ -403,32 +410,44 @@ PlayerSettings:
       m_SubKind: App Store
   - m_BuildTarget: Android
     m_Icons:
-    - m_Textures: []
+    - m_Textures:
+      - {fileID: 2800000, guid: f61aa30b3ca11b642bf6ef6d27fdcf40, type: 3}
+      - {fileID: 2800000, guid: df5417024c286d24fb419bbd3bb0c2a5, type: 3}
       m_Width: 432
       m_Height: 432
       m_Kind: 2
       m_SubKind: 
-    - m_Textures: []
+    - m_Textures:
+      - {fileID: 2800000, guid: f61aa30b3ca11b642bf6ef6d27fdcf40, type: 3}
+      - {fileID: 2800000, guid: df5417024c286d24fb419bbd3bb0c2a5, type: 3}
       m_Width: 324
       m_Height: 324
       m_Kind: 2
       m_SubKind: 
-    - m_Textures: []
+    - m_Textures:
+      - {fileID: 2800000, guid: f61aa30b3ca11b642bf6ef6d27fdcf40, type: 3}
+      - {fileID: 2800000, guid: df5417024c286d24fb419bbd3bb0c2a5, type: 3}
       m_Width: 216
       m_Height: 216
       m_Kind: 2
       m_SubKind: 
-    - m_Textures: []
+    - m_Textures:
+      - {fileID: 2800000, guid: f61aa30b3ca11b642bf6ef6d27fdcf40, type: 3}
+      - {fileID: 2800000, guid: df5417024c286d24fb419bbd3bb0c2a5, type: 3}
       m_Width: 162
       m_Height: 162
       m_Kind: 2
       m_SubKind: 
-    - m_Textures: []
+    - m_Textures:
+      - {fileID: 2800000, guid: f61aa30b3ca11b642bf6ef6d27fdcf40, type: 3}
+      - {fileID: 2800000, guid: df5417024c286d24fb419bbd3bb0c2a5, type: 3}
       m_Width: 108
       m_Height: 108
       m_Kind: 2
       m_SubKind: 
-    - m_Textures: []
+    - m_Textures:
+      - {fileID: 2800000, guid: f61aa30b3ca11b642bf6ef6d27fdcf40, type: 3}
+      - {fileID: 2800000, guid: df5417024c286d24fb419bbd3bb0c2a5, type: 3}
       m_Width: 81
       m_Height: 81
       m_Kind: 2
@@ -801,7 +820,7 @@ PlayerSettings:
   webEnableSubmoduleStrippingCompatibility: 0
   webProgressiveAssetLoading: 0
   scriptingDefineSymbols:
-    Android: SENTIS_ANALYTICS_ENABLED;APP_UI_EDITOR_ONLY
+    Android: APP_UI_EDITOR_ONLY;SENTIS_ANALYTICS_ENABLED
     Standalone: SENTIS_ANALYTICS_ENABLED;APP_UI_EDITOR_ONLY
   additionalCompilerArguments: {}
   platformArchitecture: {}

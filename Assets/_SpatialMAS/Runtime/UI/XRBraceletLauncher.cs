@@ -32,6 +32,8 @@ namespace SpatialMAS.UI
         [SerializeField] private float _showDistance = 0.1f;
         [SerializeField] private float _surfaceClearance = 0.022f;
         private static readonly Vector2 ButtonSize = new Vector2(0.042f, 0.034f);
+        private static readonly Color Sage = new Color32(194, 209, 181, 255);
+        private static readonly Color Coral = new Color32(240, 120, 85, 255);
         private readonly BraceletHoldState _hold = new BraceletHoldState();
         private readonly List<XRHandSubsystem> _subsystems = new List<XRHandSubsystem>();
         private XRResearcherPanelLifecycle _panel;
@@ -75,7 +77,7 @@ namespace SpatialMAS.UI
                     _visual.transform.SetPositionAndRotation(surface.position, surface.rotation);
                     _progress.sizeDelta = new Vector2(34f * Progress, 3f);
                     if (_bodyMaterial != null) _bodyMaterial.SetColor("_BaseColor", touching ?
-                        Color.Lerp(new Color(0.1f, 0.65f, 0.65f), new Color(0.45f, 1f, 0.7f), Progress) : new Color(0.08f, 0.3f, 0.4f));
+                        Color.Lerp(Coral, Color.white, Progress) : Sage);
                 }
             }
             if (fire) _panel.ToggleFromLauncher();
@@ -187,7 +189,7 @@ namespace SpatialMAS.UI
             {
                 _bodyMaterial = new Material(source);
                 _bodyRenderer.sharedMaterial = _bodyMaterial;
-                _bodyMaterial.SetColor("_BaseColor", new Color(0.08f, 0.3f, 0.4f));
+                _bodyMaterial.SetColor("_BaseColor", Sage);
             }
             var face = new GameObject("Outward Label Surface", typeof(RectTransform), typeof(Canvas));
             face.transform.SetParent(_visual.transform, false);
@@ -199,16 +201,15 @@ namespace SpatialMAS.UI
             background.transform.SetParent(face.transform, false);
             var bgRect = (RectTransform)background.transform;
             bgRect.sizeDelta = new Vector2(40f, 32f);
-            background.GetComponent<Image>().color = new Color(0.06f, 0.2f, 0.25f, 0.85f);
+            background.GetComponent<Image>().color = new Color32(17, 22, 18, 255);
             background.GetComponent<Image>().raycastTarget = false;
-            var labelGo = new GameObject("Label", typeof(RectTransform), typeof(Text));
-            labelGo.transform.SetParent(face.transform, false);
-            var label = labelGo.GetComponent<Text>();
-            label.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-            label.fontSize = 8;
-            label.alignment = TextAnchor.MiddleCenter;
-            label.text = "PANEL\nHold 1s";
-            label.raycastTarget = false;
+            var label = SpatialResearcherHUD.CreateWorldText(face.transform, $"Panel\nHold {_holdSeconds:0.##}s", 9);
+            label.name = "Label";
+            label.color = new Color32(238, 241, 232, 255);
+            label.textWrappingMode = TMPro.TextWrappingModes.NoWrap;
+            label.fontSizeMin = 6f;
+            label.fontSizeMax = 9f;
+            label.enableAutoSizing = true;
             label.rectTransform.sizeDelta = new Vector2(40f, 24f);
             label.rectTransform.anchoredPosition = new Vector2(0f, 3f);
             var progressGo = new GameObject("Hold Progress", typeof(RectTransform), typeof(Image));
@@ -217,10 +218,14 @@ namespace SpatialMAS.UI
             _progress.pivot = new Vector2(0f, 0.5f);
             _progress.anchoredPosition = new Vector2(-17f, -12f);
             _progress.sizeDelta = new Vector2(0f, 3f);
-            progressGo.GetComponent<Image>().color = new Color(0.4f, 1f, 0.9f, 0.95f);
+            progressGo.GetComponent<Image>().color = Coral;
             progressGo.GetComponent<Image>().raycastTarget = false;
             Material material = Resources.Load<Material>("Mat_SpatialMAS_WorldUI");
-            if (material != null) foreach (var graphic in _visual.GetComponentsInChildren<Graphic>()) graphic.material = material;
+            if (material != null)
+            {
+                background.GetComponent<Image>().material = material;
+                progressGo.GetComponent<Image>().material = material;
+            }
             _visual.SetActive(false);
         }
     }

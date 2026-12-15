@@ -198,6 +198,7 @@ namespace SpatialMAS.UI
         private bool _pendingSetScenarioCenter;
         private int _pendingLayout = -1;
 
+        private Texture2D _wordmark;
         private readonly Rect _hudRect = new Rect(14f, 14f, 450f, 610f);
         private bool IsHeadsetActive => (_platformAdapter != null && _platformAdapter.IsXRHeadsetActive) ||
             (Camera.main != null && Camera.main.stereoEnabled);
@@ -234,6 +235,7 @@ namespace SpatialMAS.UI
             _wifiServer = wifiServer;
             _desktopRig = desktopRig;
 
+            _wordmark = Resources.Load<Texture2D>("SpatialMASWordmark");
             BuildWorldSpaceResearcherPanel();
         }
 
@@ -272,7 +274,13 @@ namespace SpatialMAS.UI
             bgRt.offsetMin = Vector2.zero;
             bgRt.offsetMax = Vector2.zero;
 
-            CreatePanelLabel(rt, "Researcher Panel", new Rect(18, 14, 424, 46), 26, palette => palette.primaryText);
+            var brand = new GameObject("SpatialMAS", typeof(RectTransform), typeof(RawImage));
+            brand.transform.SetParent(rt, false);
+            var signature = brand.GetComponent<RawImage>();
+            signature.texture = _wordmark;
+            signature.raycastTarget = false;
+            SetTopLeftRect(signature.rectTransform, new Rect(12, 17, 180, 40));
+            CreatePanelLabel(rt, "Researcher Panel", new Rect(204, 14, 238, 46), 23, palette => palette.accent);
             CreateWorldButton(rt, "Close", new Rect(454, 14, 148, 46), () => _panelLifecycle.Hide());
             _worldHudStatusText = CreatePanelLabel(rt, "", new Rect(18, 67, 584, 28), 22, palette => palette.primaryText);
             _oscActivityLabel = CreatePanelLabel(rt, "", new Rect(395, 102, 205, 22), 16, palette => palette.primaryText);
@@ -573,7 +581,7 @@ namespace SpatialMAS.UI
             Material material = Resources.Load<Material>("Mat_SpatialMAS_WorldUI");
             if (material != null)
                 foreach (var graphic in _worldCanvasObject.GetComponentsInChildren<Graphic>(true))
-                    if (graphic is Image) graphic.material = material;
+                    if (graphic is Image || graphic is RawImage) graphic.material = material;
         }
 
         private static XRUIInputModule EnsureXRUIEventSystem(Transform parent)
@@ -603,7 +611,7 @@ namespace SpatialMAS.UI
             rect.sizeDelta = bounds.size;
         }
 
-        private static TextMeshProUGUI CreateWorldText(Transform parent, string label, int fontSize)
+        internal static TextMeshProUGUI CreateWorldText(Transform parent, string label, int fontSize)
         {
             var go = new GameObject(label, typeof(RectTransform), typeof(TextMeshProUGUI));
             go.transform.SetParent(parent, false);
@@ -1109,6 +1117,25 @@ namespace SpatialMAS.UI
                 return;
             }
 
+            GUI.DrawTexture(_hudRect, Texture2D.whiteTexture, ScaleMode.StretchToFill, false, 0,
+                _panelPalette.shell, 0, 0);
+            var previousContent = GUI.contentColor;
+            var previousBackground = GUI.backgroundColor;
+            GUI.contentColor = _panelPalette.primaryText;
+            GUI.backgroundColor = _panelPalette.accent;
+            try
+            {
+                DrawDesktopPanel();
+            }
+            finally
+            {
+                GUI.contentColor = previousContent;
+                GUI.backgroundColor = previousBackground;
+            }
+        }
+
+        private void DrawDesktopPanel()
+        {
             GUILayout.BeginArea(_hudRect, GUI.skin.box);
             if (_confirmationTarget != -1)
             {
@@ -1120,7 +1147,8 @@ namespace SpatialMAS.UI
             }
             _desktopHudScroll = GUILayout.BeginScrollView(_desktopHudScroll);
             GUILayout.BeginHorizontal();
-            GUILayout.Label("<b>SpatialMAS Researcher Control Panel</b>");
+            GUILayout.Label(_wordmark, GUILayout.Width(126f), GUILayout.Height(28f));
+            GUILayout.Label("Researcher Panel", GUILayout.Height(28f));
             if (GUILayout.Button("Hide [H]", GUILayout.Width(70f)))
             {
                 _showScreenOverlayOnDesktop = false;

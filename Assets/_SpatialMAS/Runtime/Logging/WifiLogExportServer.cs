@@ -292,19 +292,46 @@ namespace SpatialMAS.Logging
         private string BuildHtmlDashboard()
         {
             FileInfo[] files = _recordingService.GetRecordedLogFiles(out string activeMetadataPath);
-            var sb = new StringBuilder(2048);
-            sb.Append("<!DOCTYPE html><html><head><meta charset='utf-8'><title>SpatialMAS Researcher Telemetry Portal</title>");
-            sb.Append("<style>");
-            sb.Append("body{font-family:system-ui,-apple-system,sans-serif;background:#0d111a;color:#e6edf3;margin:0;padding:32px;}");
-            sb.Append(".card{max-width:920px;margin:0 auto;background:#161b26;border:1px solid #2a3245;border-radius:12px;padding:24px;}");
-            sb.Append("h1{margin-top:0;color:#38bdf8;font-size:24px;}");
-            sb.Append("section{padding:16px 0;border-top:1px solid #2a3245;}summary{cursor:pointer;overflow-wrap:anywhere;}");
-            sb.Append("li{margin:8px 0;overflow-wrap:anywhere;}a{color:#7dd3fc;}small{color:#b6c4d3;}");
-            sb.Append("a.btn{background:#0284c7;color:#fff;padding:8px 14px;border-radius:6px;text-decoration:none;font-weight:600;display:inline-block;}");
-            sb.Append("a.btn:hover{background:#0369a1;}");
-            sb.Append("</style></head><body><div class='card'>");
-            sb.Append("<h1>SpatialMAS — Wi-Fi Telemetry &amp; OSC Log Export</h1>");
-            sb.Append("<p>Download synchronized world poses, object dimensions, calibration history, session events, OSC traffic, and coordinate metadata over Wi-Fi.</p>");
+            var sb = new StringBuilder(4096);
+            // Keep the website mark and styling inline so a lab network needs no internet access.
+            sb.Append(@"<!doctype html>
+<html lang='en'><head>
+<meta charset='utf-8'>
+<meta name='viewport' content='width=device-width, initial-scale=1'>
+<title>Session recordings · SpatialMAS</title>
+<style>
+:root {
+  --bg:#111612; --surface:#191f1a; --ink:#eef1e8; --muted:#adb5a9;
+  --line:#343b32; --accent:#f07855; --sage:#c2d1b5;
+  --display:'Space Grotesk',Arial,sans-serif;
+}
+body { margin:0 auto; max-width:58rem; padding:0 5% 3rem; background:var(--bg); color:var(--ink); font:16px/1.6 'DM Sans',Arial,sans-serif }
+header { display:flex; align-items:center; gap:12px; padding:24px 0; border-bottom:1px solid var(--line); font:600 26px var(--display); letter-spacing:-1.4px }
+header span span { font-weight:400; color:var(--sage) }
+h1 { font:500 clamp(2rem,6vw,3.5rem)/1.1 var(--display); letter-spacing:-.055em; margin:2rem 0 .75rem }
+p { max-width:64ch; margin:0 0 2rem; color:var(--muted) }
+section { display:flex; flex-wrap:wrap; align-items:baseline; gap:.75rem 1.5rem; padding:1rem 0; border-top:1px solid var(--line) }
+details { flex:1 1 22rem; min-width:0; overflow-wrap:anywhere }
+summary { cursor:pointer; padding:.5rem 0; font-variant-numeric:tabular-nums }
+summary::marker { color:var(--accent) }
+small { color:var(--muted) }
+ul { background:var(--surface); list-style:none; padding:.75rem 1rem; border-radius:6px; margin:.5rem 0 0 }
+li { padding:.35rem 0 }
+a { color:var(--sage); text-underline-offset:.25em }
+a:hover,summary:hover { color:var(--accent) }
+:focus-visible { outline:2px solid var(--accent); outline-offset:4px }
+.btn { background:var(--accent); color:#151a14; padding:.65rem 1rem; border-radius:5px; text-decoration:none; font-weight:600 }
+.btn:hover { background:#ff9978; color:#151a14 }
+</style></head><body>
+<header>
+<svg aria-hidden='true' width='34' height='34' viewBox='0 0 48 48'>
+  <path d='M35 8H21C6 8 6 24 21 24h6c15 0 15 16 0 16H13' fill='none' stroke='currentColor' stroke-width='4'/>
+  <path d='M35 3h10v10H35z' fill='var(--accent)'/>
+</svg>
+<span>Spatial<span>MAS</span></span>
+</header>
+<main><h1>Session recordings</h1>
+<p>Download a session ZIP or expand a recording to choose individual files, including poses, calibration history and OSC traffic.</p>");
             if (files.Length == 0)
                 sb.Append("<p>No session logs recorded yet.</p>");
 
@@ -333,7 +360,7 @@ namespace SpatialMAS.Logging
                 sb.Append("</section>");
             }
 
-            sb.Append("</div></body></html>");
+            sb.Append("</main></body></html>");
             return sb.ToString();
         }
 
