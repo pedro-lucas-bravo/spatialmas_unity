@@ -112,17 +112,27 @@ namespace SpatialMAS.XR
             }
         }
 
-        public bool TryGetTrackedHand(out XRHand hand)
+        public bool TryGetTrackedHand(out XRHand hand) => GetTrackedHandSubsystem(out hand) != null;
+
+        private XRHandSubsystem GetTrackedHandSubsystem(out XRHand hand)
         {
             SubsystemManager.GetSubsystems(s_Subsystems);
             foreach (var subsystem in s_Subsystems)
             {
                 if (subsystem == null || !subsystem.running) continue;
                 hand = _handedness == Handedness.Left ? subsystem.leftHand : subsystem.rightHand;
-                if (hand.isTracked) return true;
+                if (hand.isTracked) return subsystem;
             }
             hand = default;
-            return false;
+            return null;
+        }
+
+        protected virtual bool TryGetCommonAimPose(out Pose pose)
+        {
+            var subsystem = GetTrackedHandSubsystem(out _);
+            pose = default;
+            return subsystem != null && subsystem.TryGetCommonGestures(_handedness, out var gestures) &&
+                gestures != null && gestures.TryGetAimPose(out pose);
         }
 
         private bool TryGetMetaAim(out MetaAimHand aim)
@@ -132,14 +142,27 @@ namespace SpatialMAS.XR
                 (((MetaAimFlags)aim.aimFlags.ReadValue()) & MetaAimFlags.Valid) != 0;
         }
 
-        /// <summary>Native pointing pose is for the far ray; physical hand telemetry retains the joint/root pose.</summary>
+        // A provider can report tracking before it supplies a usable rotation.
+        private static bool IsUsableAim(Pose pose) =>
+            float.IsFinite(pose.position.sqrMagnitude) &&
+            Mathf.Abs(Quaternion.Dot(pose.rotation, pose.rotation) - 1f) < 0.01f;
+
+        /// <summary>Only far pointing uses the common OpenXR aim pose. Pinches and joints are read separately.</summary>
         public bool TryGetAimPoseWorld(out Pose pose)
         {
+            if (TryGetCommonAimPose(out Pose common) && IsUsableAim(common))
+            {
+                pose = XRInteractionRigSetup.TrackingPoseToWorld(common, TrackingOrigin);
+                return true;
+            }
             if (TryGetMetaAim(out MetaAimHand aim))
             {
-                pose = XRInteractionRigSetup.TrackingPoseToWorld(
-                    new Pose(aim.devicePosition.ReadValue(), aim.deviceRotation.ReadValue()), TrackingOrigin);
-                return true;
+                var meta = new Pose(aim.devicePosition.ReadValue(), aim.deviceRotation.ReadValue());
+                if (IsUsableAim(meta))
+                {
+                    pose = XRInteractionRigSetup.TrackingPoseToWorld(meta, TrackingOrigin);
+                    return true;
+                }
             }
             pose = default;
             return false;

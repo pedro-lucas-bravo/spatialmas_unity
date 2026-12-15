@@ -92,7 +92,7 @@ namespace SpatialMAS.Tests.PlayMode
         }
 
         [Test]
-        public void MetaAimPose_IsTransformedThroughTrackingOrigin()
+        public void FarRay_PrefersCommonAimAndFallsBackToMetaThroughTheSameOrigin()
         {
             _previousLeftAim = MetaAimHand.left;
             _testAim = InputSystem.AddDevice<MetaAimHand>();
@@ -107,12 +107,29 @@ namespace SpatialMAS.Tests.PlayMode
             });
             var origin = NewObject("Origin").transform;
             origin.SetPositionAndRotation(new Vector3(2f, 1f, 3f), Quaternion.Euler(0f, 90f, 0f));
-            var reader = NewObject("Left Pinch").AddComponent<XRHandPinchHysteresis>();
+            var reader = NewObject("Left Pinch").AddComponent<TestHandAimReader>();
             reader.Handedness = Handedness.Left;
             reader.ConfigureTrackingOrigin(origin);
+            reader.CommonAim = new Pose(Vector3.right, Quaternion.Euler(0f, -30f, 0f));
             Assert.IsTrue(reader.TryGetAimPoseWorld(out Pose pose));
+            Assert.That(Vector3.Distance(new Vector3(2f, 1f, 2f), pose.position), Is.LessThan(0.0001f));
+            Assert.That(Quaternion.Angle(Quaternion.Euler(0f, 60f, 0f), pose.rotation), Is.LessThan(0.05f));
+
+            reader.CommonAim = null;
+            Assert.IsTrue(reader.TryGetAimPoseWorld(out pose));
             Assert.That(Vector3.Distance(new Vector3(3f, 1f, 3f), pose.position), Is.LessThan(0.0001f));
             Assert.That(Quaternion.Angle(Quaternion.Euler(0f, 110f, 0f), pose.rotation), Is.LessThan(0.001f));
+
+            reader.CommonAim = new Pose(Vector3.one, default);
+            Assert.IsTrue(reader.TryGetAimPoseWorld(out var fallback));
+            Assert.AreEqual(pose, fallback);
+
+            InputState.Change(_testAim, new AimDeviceState { isTracked = 1, deviceRotation = Quaternion.identity });
+            reader.CommonAim = new Pose(new Vector3(float.NaN, 0f, 0f), Quaternion.identity);
+            Assert.IsFalse(reader.TryGetAimPoseWorld(out _), "A ray must never reuse a stale or invalid pose.");
+            reader.CommonAim = Pose.identity;
+            Assert.IsTrue(reader.TryGetAimPoseWorld(out var reacquired));
+            Assert.AreEqual(origin.position, reacquired.position);
         }
 
         [Test]
@@ -280,5 +297,17 @@ namespace SpatialMAS.Tests.PlayMode
 
         private static void Invoke(object target, string method, params object[] args) =>
             target.GetType().GetMethod(method, BindingFlags.Instance | BindingFlags.NonPublic).Invoke(target, args);
+    }
+
+    // Isolate the standard pointer from any real headset connected during Play Mode tests.
+    public class TestHandAimReader : XRHandPinchHysteresis
+    {
+        public Pose? CommonAim { get; set; }
+
+        protected override bool TryGetCommonAimPose(out Pose pose)
+        {
+            pose = CommonAim.GetValueOrDefault();
+            return CommonAim.HasValue;
+        }
     }
 }
