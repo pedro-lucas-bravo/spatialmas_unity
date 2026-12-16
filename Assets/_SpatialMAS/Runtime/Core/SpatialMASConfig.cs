@@ -97,6 +97,15 @@ namespace SpatialMAS.Core
         [Range(10f, 90f)]
         public float telemetrySampleRateHz = 50f;
 
+        [Header("Researcher Hand Skeleton")]
+        public Color handJointRecordColor = new Color(1f, .14f, .16f);
+        public Color handJointStreamColor = new Color(.04f, .9f, 1f);
+        public Color handJointPreviewColor = new Color(.85f, .92f, 1f);
+        public Color handJointReplayLeftColor = new Color(.04f, .9f, 1f);
+        public Color handJointReplayRightColor = new Color(.72f, .38f, 1f);
+        [Min(.0001f)] public float handJointMarkerRadiusMeters = .004f;
+        [Min(.0001f)] public float handJointBoneRadiusMeters = .0017f;
+
         [Header("Physical Scenario Placement")]
         [Tooltip("Spawn center for the next built-in scenario, in Unity-world meters. Does not redefine the coordinate frame.")]
         public Vector3 scenarioCenter = new Vector3(0f, 1.2f, 0.8f);

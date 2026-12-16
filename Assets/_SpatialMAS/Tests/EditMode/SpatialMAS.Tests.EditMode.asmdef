@@ -8,7 +8,8 @@
         "SpatialMAS.Editor",
         "Unity.XR.Management",
         "Unity.XR.Management.Editor",
-        "Unity.XR.OpenXR"
+        "Unity.XR.OpenXR",
+        "Unity.XR.Hands"
     ],
     "includePlatforms": [
         "Editor"

@@ -286,8 +286,10 @@ namespace SpatialMAS.Tests.EditMode
                 Assert.AreEqual(layout == ScenarioLayout.RoomScale ? 3f : 1.3f, GetField<float>(crowd, "_arenaRadiusMeters"));
                 Assert.AreEqual(layout == ScenarioLayout.RoomScale ? 1.2f : 0.65f, GetField<float>(crowd, "_cruiseSpeed"));
                 var encounters = new MusicalEncountersScenario();
+                float radius = float.NaN;
+                context.Bus.OnAddBoundaryUnity += (id, shape, center, meters) => radius = meters;
                 encounters.OnScenarioStart(context);
-                Assert.AreEqual(layout == ScenarioLayout.RoomScale ? 2.5f : 1f, GetField<float>(encounters, "_boundaryRadiusMeters"));
+                Assert.AreEqual(layout == ScenarioLayout.RoomScale ? 2.5f : 1f, radius);
                 Assert.AreEqual(layout == ScenarioLayout.RoomScale ? 1.1f : 0.65f, GetField<float>(encounters, "_speed"));
                 var assembly = new SelfAssemblyScenario();
                 assembly.OnScenarioStart(context);

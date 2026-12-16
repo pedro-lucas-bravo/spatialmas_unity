@@ -21,7 +21,7 @@ namespace SpatialMAS.UI
     /// and a responsive Desktop HUD with game-like HCI controls, hover inspector, scenario presets,
     /// and deferred command execution (never mutating scene hierarchy or GPU resources inside OnGUI).
     /// </summary>
-    public class SpatialResearcherHUD : MonoBehaviour
+    public partial class SpatialResearcherHUD : MonoBehaviour
     {
         [SerializeField] private bool _showScreenOverlayOnDesktop = true;
         [SerializeField, Min(0.35f), Tooltip("Fixed horizontal distance of the researcher panel from the tracked head, in meters.")]
@@ -129,6 +129,8 @@ namespace SpatialMAS.UI
         private readonly System.Collections.Generic.List<System.Action> _clearButtonHover =
             new System.Collections.Generic.List<System.Action>();
         private int _selectedTab;
+        private int _pendingDesktopTab = -1;
+        private static readonly string[] PanelTabs = { "Run", "Setup", "Session" };
 
         private bool ApplyPanelPalette(ResearcherPanelPalette palette)
         {
@@ -283,22 +285,22 @@ namespace SpatialMAS.UI
             CreatePanelLabel(rt, "Researcher Panel", new Rect(204, 14, 238, 46), 23, palette => palette.accent);
             CreateWorldButton(rt, "Close", new Rect(454, 14, 148, 46), () => _panelLifecycle.Hide());
             _worldHudStatusText = CreatePanelLabel(rt, "", new Rect(18, 67, 584, 28), 22, palette => palette.primaryText);
-            _oscActivityLabel = CreatePanelLabel(rt, "", new Rect(395, 102, 205, 22), 16, palette => palette.primaryText);
+            _oscActivityLabel = CreatePanelLabel(rt, "", new Rect(388, 102, 174, 22), 15, palette => palette.primaryText);
+            BuildHandIcon(rt);
             _runStatus = CreatePanelLabel(rt, "", new Rect(18, 99, 235, 26), 19, palette => _scenarioManager?.IsPaused == true ? palette.paused : palette.running);
             _recordDot = CreatePanelLabel(rt, "●", new Rect(254, 99, 20, 26), 17, palette => palette.recording);
-            _recordStatus = CreatePanelLabel(rt, "", new Rect(276, 99, 118, 26), 16,
+            _recordStatus = CreatePanelLabel(rt, "", new Rect(276, 99, 112, 26), 16,
                 palette => _recorder?.IsRecording == true ? palette.recording : palette.notRecording);
 
             CreatePanelImage(rt, "Content Inset", new Rect(18, 183, 584, 612), palette => palette.inset);
-            string[] tabNames = { "Run", "Setup", "Session" };
-            for (int i = 0; i < tabNames.Length; i++)
+            for (int i = 0; i < PanelTabs.Length; i++)
             {
                 int tab = i;
-                var button = CreateWorldButton(rt, tabNames[i], new Rect(18 + i * 198, 135, 188, 48), () => SelectPanelTab(tab), tab: true);
+                var button = CreateWorldButton(rt, PanelTabs[i], new Rect(18 + i * 198, 135, 188, 48), () => SelectPanelTab(tab), tab: true);
                 _tabButtons[i] = button;
                 _tabIndicators[i] = CreatePanelImage(button.transform, "Active tab marker",
                     new Rect(12, 0, 164, 3), palette => palette.tabMarker).gameObject;
-                _tabPages[i] = CreatePanelGroup(rt, tabNames[i] + " Content");
+                _tabPages[i] = CreatePanelGroup(rt, PanelTabs[i] + " Content");
             }
             BuildRunTab(_tabPages[0].transform);
             BuildSetupTab(_tabPages[1].transform);
@@ -416,7 +418,7 @@ namespace SpatialMAS.UI
                     (!button.transform.IsChildOf(_referenceRotationActions.transform) || _calibration.RotateMode);
                 button.interactable = enabled;
                 button.targetGraphic.color = enabled ? Opaque(_panelPalette.button) : new Color32(39, 42, 46, 255);
-                button.GetComponentInChildren<TextMeshProUGUI>().color =
+                button.GetComponentInChildren<TextMeshProUGUI>(true).color =
                     enabled ? _panelPalette.primaryText : new Color32(162, 167, 174, 255);
             }
         }
@@ -426,14 +428,16 @@ namespace SpatialMAS.UI
 
         private void BuildSessionTab(Transform page)
         {
-            _recordLabel = CreateWorldButton(page, "Start recording", new Rect(18, 200, 584, 51),
-                () => _pendingToggleRecording = true).GetComponentInChildren<TextMeshProUGUI>();
-            _sessionStatus = CreatePanelLabel(page, "", new Rect(18, 264, 584, 120), 19, palette => palette.primaryText);
-            _diagnosticsButton = CreateWorldButton(page, "Show Diagnostics", new Rect(18, 389, 584, 48),
+            _sessionRecordButton = CreateWorldButton(page, "Start recording", new Rect(18, 197, 584, 49),
+                () => _pendingToggleRecording = true);
+            _recordLabel = _sessionRecordButton.GetComponentInChildren<TextMeshProUGUI>();
+            _sessionStatus = CreatePanelLabel(page, "", new Rect(18, 251, 584, 84), 18, palette => palette.primaryText);
+            _diagnosticsButton = CreateWorldButton(page, "Show Diagnostics", new Rect(18, 616, 584, 48),
                 () => SetDiagnosticsVisible(!_diagnostics.activeSelf));
             _diagnostics = CreatePanelGroup(page, "Diagnostics");
-            _diagnosticsStatus = CreatePanelLabel(_diagnostics.transform, "", new Rect(18, 449, 584, 71), 18, palette => palette.secondaryText);
+            _diagnosticsStatus = CreatePanelLabel(_diagnostics.transform, "", new Rect(18, 675, 584, 105), 18, palette => palette.secondaryText);
             SetDiagnosticsVisible(false);
+            BuildHandControls(page);
         }
 
         private void BuildSecondaryActions(Transform page)
@@ -492,7 +496,7 @@ namespace SpatialMAS.UI
         private void SetDiagnosticsVisible(bool visible)
         {
             _diagnostics.SetActive(visible);
-            _diagnosticsButton.GetComponentInChildren<TextMeshProUGUI>().text = visible ? "Hide Diagnostics" : "Show Diagnostics";
+            _diagnosticsButton.GetComponentInChildren<TextMeshProUGUI>(true).text = visible ? "Hide Diagnostics" : "Show Diagnostics";
             _nextPanelStatusRefresh = 0f;
         }
 
@@ -548,6 +552,9 @@ namespace SpatialMAS.UI
 
         private void CancelPendingPanelActions()
         {
+            _pendingDesktopTab = -1;
+            _pendingHandActions = null;
+            SyncHandVisibility();
             foreach (var clear in _clearButtonHover) clear();
             _panelPresses.Clear();
             SetClearConfirmation(false);
@@ -681,6 +688,13 @@ namespace SpatialMAS.UI
             text.rectTransform.anchorMin = Vector2.zero;
             text.rectTransform.anchorMax = Vector2.one;
             text.rectTransform.offsetMin = text.rectTransform.offsetMax = Vector2.zero;
+            StylePanelControl(button, image, bounds, tab);
+            return button;
+        }
+
+        private void StylePanelControl(Selectable button, Image image, Rect bounds, bool tab = false)
+        {
+            var go = button.gameObject;
             System.Action<bool> setHover;
             if (tab)
             {
@@ -722,7 +736,6 @@ namespace SpatialMAS.UI
             exit.callback.AddListener(_ => setHover(false));
             _clearButtonHover.Add(() => setHover(false));
             events.triggers.Add(exit);
-            return button;
         }
 
         private static Color Opaque(Color color)
@@ -870,7 +883,8 @@ namespace SpatialMAS.UI
 
             if (_desktopRig != null)
             {
-                _desktopRig.IgnoredScreenGuiRect = _showScreenOverlayOnDesktop && !IsHeadsetActive ? _hudRect : Rect.zero;
+                _desktopRig.IgnoredScreenGuiRect = _showScreenOverlayOnDesktop && !IsHeadsetActive &&
+                    _panelLifecycle?.ResearcherMode != false ? _hudRect : Rect.zero;
             }
             if (_panelLifecycle != null) _panelLifecycle.SetHeadsetActive(IsHeadsetActive);
             UpdateMoveHint();
@@ -917,6 +931,13 @@ namespace SpatialMAS.UI
         private void ProcessDeferredUiActions()
         {
             UpdateOscActivity();
+            if (_pendingDesktopTab >= 0)
+            {
+                SelectPanelTab(_pendingDesktopTab);
+                _pendingDesktopTab = -1;
+                _desktopHudScroll = Vector2.zero;
+            }
+            ProcessHandControls();
             if (_confirmedTarget != -1)
             {
                 int target = _confirmedTarget;
@@ -974,9 +995,10 @@ namespace SpatialMAS.UI
             if (_pendingToggleRecording)
             {
                 _pendingToggleRecording = false;
-                if (_recorder != null)
+                if (_recorder != null && !ReplayActive)
                 {
                     _bus?.SetRecordingState(!_recorder.IsRecording);
+                    _nextPanelStatusRefresh = 0f;
                 }
             }
 
@@ -1047,9 +1069,10 @@ namespace SpatialMAS.UI
             }
 
             // [L]: Start / Stop CSV Telemetry Recording
-            if (kb[Key.L].wasPressedThisFrame && _recorder != null)
+            if (kb[Key.L].wasPressedThisFrame && _recorder != null && !ReplayActive)
             {
                 _bus?.SetRecordingState(!_recorder.IsRecording);
+                _nextPanelStatusRefresh = 0f;
             }
         }
 
@@ -1067,7 +1090,9 @@ namespace SpatialMAS.UI
             _recordStatus.color = recording ? _panelPalette.recording : _panelPalette.notRecording;
             _recordDot.gameObject.SetActive(recording);
             _pauseLabel.text = paused ? "Resume" : "Pause";
-            _recordLabel.text = recording ? "Stop recording" : "Start recording";
+            _sessionRecordButton.interactable = !ReplayActive;
+            _recordLabel.text = ReplayActive ? "Exit replay to record" : recording ? "Stop recording" : "Start recording";
+            RefreshHandControls();
             for (int i = 0; i < _scenarioIndicators.Length; i++)
                 _scenarioIndicators[i].SetActive(i == active);
             string[] presets = active == 2 ? SwarmPresetNames : DefaultPresetNames;
@@ -1114,6 +1139,7 @@ namespace SpatialMAS.UI
                 {
                     _showScreenOverlayOnDesktop = true;
                 }
+                if (ShowHandStatus) GUI.Box(new Rect(14f, 46f, 450f, 28f), "Hand joints    " + HandStatus);
                 return;
             }
 
@@ -1162,14 +1188,20 @@ namespace SpatialMAS.UI
             bool isPaused = _scenarioManager != null && _scenarioManager.IsPaused;
 
             GUILayout.Label($"FPS: {_smoothedFps:F0} | Agents: {agents} | Mode: {mode} | OSC Rx: {rxMsgs} | Tx: {_oscClient?.TotalMessagesSent ?? 0}");
-            GUILayout.Label(OscActivityText(false));
+            GUILayout.BeginHorizontal();
+            GUILayout.Label(OscActivityText(false), GUILayout.ExpandWidth(false));
+            DrawDesktopHandIcon();
+            GUILayout.EndHorizontal();
             GUILayout.Label($"Wi-Fi CSV Logs: {wifiUrl}");
 
             // Row 1: Display Mode, CSV Recording, Agent IDs
             GUILayout.BeginHorizontal();
             if (GUILayout.Button("MR / VR [Tab/M]")) _pendingToggleDisplayMode = true;
             bool isRec = _recorder != null && _recorder.IsRecording;
-            if (GUILayout.Button(isRec ? "Stop CSV [L]" : "Start CSV [L]")) _pendingToggleRecording = true;
+            bool controlsEnabled = GUI.enabled;
+            GUI.enabled = controlsEnabled && !ReplayActive;
+            if (GUILayout.Button(ReplayActive ? "Replay active" : isRec ? "Stop CSV [L]" : "Start CSV [L]")) _pendingToggleRecording = true;
+            GUI.enabled = controlsEnabled;
             bool showIds = _agentManager != null && _agentManager.ShowAgentIds;
             if (GUILayout.Button(showIds ? "Hide IDs [I]" : "Show IDs [I]")) _pendingToggleAgentIds = true;
             GUILayout.EndHorizontal();
@@ -1204,6 +1236,18 @@ namespace SpatialMAS.UI
                 GUI.enabled = guiEnabled;
             }
 
+            int tab = GUILayout.Toolbar(_selectedTab, PanelTabs, GUILayout.Height(28f));
+            if (tab != _selectedTab) _pendingDesktopTab = tab;
+            if (_selectedTab == 2) DrawDesktopSession();
+            else if (_selectedTab == 1) DrawDesktopSetup();
+            else DrawDesktopRun(isPaused);
+
+            GUILayout.EndScrollView();
+            GUILayout.EndArea();
+        }
+
+        private void DrawDesktopSetup()
+        {
             GUILayout.Label($"Unity world meters | Next layout: {_scenarioManager?.NextLayout}");
             GUILayout.BeginHorizontal();
             if (GUILayout.Button("Next: Compact")) _pendingLayout = 0;
@@ -1249,8 +1293,11 @@ namespace SpatialMAS.UI
                 }
                 GUI.enabled = previousGui;
             }
+        }
 
-            // Row 4: Built-In Scenarios (0..5)
+        private void DrawDesktopRun(bool isPaused)
+        {
+            // Built-in scenarios (0..5)
             int activeId = _scenarioManager != null ? _scenarioManager.ActiveScenarioId : 0;
             GUILayout.Label($"<b>Scenarios (Active: #{activeId} {(isPaused ? "[PAUSED]" : "")}):</b>");
             if (GUILayout.Button("0. External OSC Mode (HS-ims Port 6011)")) RequestConfirmation(0, "desktop_ui");
@@ -1280,8 +1327,6 @@ namespace SpatialMAS.UI
             GUILayout.EndHorizontal();
 
             GUILayout.Label("<i>Navigation: WASD/Arrows + E/Q Move (Shift=Fast) | Hold RMB or [F] Look | MMB Pan | Scroll Zoom | LMB Drag Cubes (Alt+LMB Any)</i>");
-            GUILayout.EndScrollView();
-            GUILayout.EndArea();
         }
 
         private void DrawHoveredOrGrabbedAgentBadge()

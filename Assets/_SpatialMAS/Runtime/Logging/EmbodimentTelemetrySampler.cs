@@ -29,7 +29,7 @@ namespace SpatialMAS.Logging
         private readonly List<XRInputSubsystem> _inputSubsystems = new List<XRInputSubsystem>();
         private readonly HashSet<XRInputSubsystem> _subscribedInputs = new HashSet<XRInputSubsystem>();
         private string _lastScenarioState;
-        private string _lastSessionId;
+        private string _lastSessionId, _trackingSession;
         private bool _trackingOriginUpdated;
         private float _sampleTimer, _flushTimer;
         private bool _wasRecording, _hasTrackingFrame;
@@ -129,7 +129,6 @@ namespace SpatialMAS.Logging
             {
                 _lastSessionId = _recorder.SessionId;
                 _lastScenarioState = null;
-                _hasTrackingFrame = false;
                 _sampleTimer = 0f;
                 _flushTimer = 0f;
             }
@@ -146,15 +145,21 @@ namespace SpatialMAS.Logging
             if (_flushTimer >= 2f) { _flushTimer = 0f; _recorder.Flush(); }
         }
 
-        private void CaptureSample(float dt)
+        // Dynamic hand updates may precede the first LateUpdate body sample. Share the same revision.
+        internal int ObserveTrackingFrame(out Transform origin, out bool unitScale)
         {
-            LogScenarioState();
+            string session = _recorder.IsRecording ? _recorder.SessionId : null;
+            if (_trackingSession != session)
+            {
+                _trackingSession = session;
+                _hasTrackingFrame = false;
+            }
             if (_camera == null) _camera = Camera.main;
-            Transform origin = XRInteractionRigSetup.GetTrackingOrigin(_camera);
+            origin = XRInteractionRigSetup.GetTrackingOrigin(_camera);
             Vector3 originPos = origin != null ? origin.position : Vector3.zero;
             Quaternion originRot = origin != null ? origin.rotation : Quaternion.identity;
             Vector3 originScale = origin != null ? origin.lossyScale : Vector3.one;
-            bool unitScale = (originScale - Vector3.one).sqrMagnitude < 0.000001f &&
+            unitScale = (originScale - Vector3.one).sqrMagnitude < 0.000001f &&
                 (_camera == null || (_camera.transform.lossyScale - Vector3.one).sqrMagnitude < 0.000001f);
             if (!_hasTrackingFrame || _trackingOriginUpdated || Vector3.Distance(originPos, _trackingPosition) > 0.000001f ||
                 Quaternion.Angle(originRot, _trackingRotation) > 0.0001f ||
@@ -170,6 +175,13 @@ namespace SpatialMAS.Logging
                     scale = originScale, coordinatesValid = unitScale, reason = reason
                 }), Time.frameCount);
             }
+            return _trackingRevision;
+        }
+
+        private void CaptureSample(float dt)
+        {
+            LogScenarioState();
+            ObserveTrackingFrame(out _, out bool unitScale);
             bool xr = _platform != null && _platform.IsXRHeadsetActive;
             var head = InputDevices.GetDeviceAtXRNode(XRNode.Head);
             bool headTracked = xr && head.isValid && head.TryGetFeatureValue(CommonUsages.isTracked, out bool tracked) && tracked;
@@ -193,8 +205,8 @@ namespace SpatialMAS.Logging
                 RightHandTracked = _embodiment != null && _embodiment.IsRightHandTracked,
                 RightPinch = _embodiment != null && _embodiment.IsRightHandPinching,
                 CalibrationId = reference.CalibrationId, CalibrationRevision = reference.Revision,
-                TrackingRevision = _trackingRevision, TrackingOriginPos = originPos, TrackingOriginRot = originRot,
-                TrackingOriginScale = originScale, CoordinatesValid = unitScale,
+                TrackingRevision = _trackingRevision, TrackingOriginPos = _trackingPosition, TrackingOriginRot = _trackingRotation,
+                TrackingOriginScale = _trackingScale, CoordinatesValid = unitScale,
                 UserRepellerEnabled = _embodiment != null && _embodiment.UserRepellerEnabled,
                 UserRepellerRadiusMeters = _embodiment != null ? _embodiment.UserRepellerRadiusMeters : 0f,
                 UserRepellerStrength = _embodiment != null ? _embodiment.UserRepellerForce : 0f

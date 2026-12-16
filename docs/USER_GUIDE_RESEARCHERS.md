@@ -21,7 +21,7 @@ Use this guide to prepare an activity, collect participant data and check the fi
     <details class="session-controls">
     <summary>How do I enter and exit Participant Mode?</summary>
 
-    **Enter.** At the bottom of the **Researcher Panel**, point at **Participant Mode** and pinch, or aim a **Touch controller** at the button and press the trigger. The panel and its hand launcher disappear. The scene and any active recording continue.
+    **Enter.** At the bottom of the **Researcher Panel**, point at **Participant Mode** and pinch, or aim a **Touch controller** at the button and press the trigger. The panel, hand launcher, researcher skeleton and joint status disappear. The scene, any active recording and live OSC output continue.
 
     **Exit.** On a standalone Quest, hold **X** and **Y** together on the paired **left Touch controller** for about two seconds, then release both. The **Researcher Panel** reappears.
 
@@ -32,7 +32,7 @@ Use this guide to prepare an activity, collect participant data and check the fi
 3. **Prepare the trial conditions.** For a [built-in scenario](examples.html#scenes), open **Researcher Panel → Setup**. Choose **Next: Compact** for smaller objects in a smaller play area, or **Next: Room Layout** for larger objects spread over more space. Open **Run**, choose the scenario and confirm. The layout applies when the scenario loads or resets and can also change its starting speed. Select the preset for your study and check the starting position, space and sound.
 
     For a trial designed in your own software, follow the [external controller connection guide](connect.html#connection). A controller can change a built-in scenario or create its own scene. For a controller that creates the objects, choose **Run → 0 · External OSC**. [Sound Orbits](python-controller.html#run) shows how to run a complete trial from a computer.
-4. **Check the data you need.** Make a [short test recording](docs.html#quest). Inspect its files to check that the app captured the head, hand or virtual object movements your study needs. If your study compares positions with a physical instrument, [set up a common spatial reference](#align-with-a-physical-reference-if-your-study-uses-one).
+4. **Check the data you need.** For individual finger movements, [enable hand joint recording](#hand-joints) before making a [short test recording](docs.html#quest). Inspect its files to check that the app captured the head, hand or virtual object movements your study needs. If your study compares positions with a physical instrument, [set up a common spatial reference](#align-with-a-physical-reference-if-your-study-uses-one).
 
 ### Record the participant session and export the data {#record-the-task}
 
@@ -49,8 +49,8 @@ Use this guide to prepare an activity, collect participant data and check the fi
 
 ### Prepare the computer and the activity {#desktop-controls}
 
-1. **Open the supplied desktop app.** Have a keyboard, mouse, and speakers or headphones ready if sound is part of the task. The same computer can run the scene and download the recording. Press **H** to show the **Researcher Control Panel** if it is hidden.
-2. **Prepare the trial conditions.** For a [built-in scenario](examples.html#scenes), choose **Next: Compact** for smaller objects in a smaller area or **Next: Room Layout** for larger objects in a larger area. Press the scenario’s number key (**1–5**) and confirm if prompted. Layout and placement apply on the next load or reset. Select the preset and initial view for your trial.
+1. **Open the supplied desktop app.** Have a keyboard, mouse, and speakers or headphones ready if sound is part of the task. The same computer can run the scene and download the recording. Press **H** to show the **Researcher Panel** if it is hidden.
+2. **Prepare the trial conditions.** For a [built-in scenario](examples.html#scenes), open **Setup**. Choose **Next: Compact** for smaller objects in a smaller area or **Next: Room Layout** for larger objects in a larger area. Press the scenario’s number key (**1–5**) and confirm if prompted. Layout and placement apply on the next load or reset. Select the preset under **Run** and set the initial view for your trial.
 
     To run a trial from your own software, follow the [external controller connection guide](connect.html#connection). Keep the appropriate built-in scenario active if your program controls it. To start with an empty scene, press **0** for **External OSC**, as in [Sound Orbits](python-controller.html#run).
 3. **Check the participant’s controls.** Left-drag a movable object. Right-drag to orbit in the default orthographic view, middle-drag to pan and scroll to zoom. For a first-person task, select **Perspective** and check the starting viewpoint. Use **C** to recenter. In **Camera plane** drag mode, scroll while holding an object to change its depth.
@@ -59,17 +59,60 @@ Use this guide to prepare an activity, collect participant data and check the fi
 ### Record the participant session and export the data {#desktop-recording}
 
 1. **Start a fresh recording.** If the panel shows **Stop CSV [L]**, click it to finish the previous recording. Click **Start CSV [L]** and check that the button changes to **Stop CSV [L]**. Each start creates a new session.
-2. **Set the participant up at the computer.** Seat the participant at the computer with the mouse and keyboard and give them the task instructions. Press **H** if you want to hide the researcher controls. The recorder continues to collect data while the panel is hidden. Check that the participant can see the scene before asking them to begin.
-3. **Finish the session.** Press **H** to restore the panel if needed, then click **Stop CSV [L]**. Leave the app open.
+2. **Set the participant up at the computer.** Seat the participant at the computer with the mouse and keyboard and give them the task instructions. Press **H** to hide the panel or select **Session → Participant Mode** to hide the researcher controls, [hand joint display](#hand-joints) and status together. Data collection continues. Check that the participant can see the scene before asking them to begin.
+3. **Finish the session.** Press **F8** to leave **Participant Mode**, or **H** to restore a hidden panel. Click **Stop CSV [L]**. Leave the app open.
 4. **Download the data.** On the same computer, enter the full address beside **Wi-Fi CSV Logs** in your browser’s address bar. It may look like `http://192.168.1.20:8080/`. Use the address shown in your app. Select **Download session ZIP** beside the session’s start time (UTC). [Check the files](#keep-the-complete-recording) before the next participant.
 
 :::
 
 ::::
 
+## Preview, record and replay hand joints {#hand-joints}
+
+Open **Researcher Panel → Session → Hand joints** on Quest or desktop. The normal session records one pose per tracked hand in `xr_embodiment.csv`. Use the optional joint controls for the palm, wrist and fingers. A mouse and keyboard provide no physical hand measurements. You can still review a headset recording on desktop.
+
+| Control | What it does |
+|:---|:---|
+| **Record** | Adds `xr_hand_joints.csv` to the next session. **REC armed** means ready. Start the normal recorder to see **REC active**. This choice locks during any recording, including one started by OSC. |
+| **Stream OSC** | Sends live joint data to the registered OSC receiver. You can switch it on or off during a recording or run it alone. Stopping a recording leaves the stream running. |
+| **Show skeleton** | Lets you preview tracking on its own or hide the overlay while collecting data. It normally comes on for the researcher when either output is selected. |
+
+**Record** and **Stream OSC** start off. The settings carry across scenario switches. Check them before each trial. **Close** in XR and **H** on desktop leave a small REC/OSC status visible when either output is selected. Use **Participant Mode** to hide researcher visuals while collection continues.
+
+Look beside the **OSC IN / OUT** lights on any researcher tab. A red hand with a dot means the session is recording joints. A cyan hand with waves means joint streaming has a destination. A cyan hand with waves and a red dot means both. Colours follow the skeleton settings. The icon stays hidden for preview alone, an armed recorder, or a stream waiting for a destination unless the other output is active. It indicates output mode only. Check **Session** for tracking gaps and check your OSC receiver for delivery.
+
+### Check both hands before the trial
+
+1. **Test the intended setup.** Enable hand tracking, put down the controllers and select **Show skeleton**. Check standalone Quest and Quest Link separately if you use both. Joint availability, source labels and hand scale can differ between runtimes.
+2. **Move one hand at a time.** Spread your fingers, bend the index finger and touch the thumb to each fingertip. Look for the matching movements over the translucent hand. The default skeleton is pale for preview, red for recording, cyan for streaming, and cyan with red joints for both. Dim colours indicate a configured output awaiting activation. The panel gives the exact state.
+3. **Read each side.** For example, `L Optical 23/26 partial 67 Hz · 2 gaps` means 23 left-hand poses are valid now. The rate counts fresh updates with at least one valid joint during the recent measurement window. A gap counts a period of incomplete tracking or an interruption in updates. **26/26** describes availability. It gives no guarantee of positional accuracy.
+4. **Rehearse a loss.** Move one hand out of view, then bring it back. Missing joints and their connecting bones disappear. **partial** means some poses remain. **lost** means none remain. An exclamation mark and highlighted text warn of loss lasting roughly half a second. If tracking stays poor, bring both hands into view, separate overlapping fingers and check that hand tracking is active.
+5. **Make a test recording.** Select **Record**, then **Start recording** in XR or **Start CSV [L]** on desktop. Repeat the movements, stop the recording and [download the session ZIP](#keep-the-complete-recording). Check for both valid rows and the deliberate gap. If the joint file is absent, check **Record** before starting a new session. Enabling preview or streaming alone leaves the file out.
+
+**Check alignment in the poses your study uses.** In passthrough, compare the skeleton with the physical fingers while turning the palm, back and side of the hand toward the headset. In a Quest 3 Link trial, alignment looked better with the back of the hand facing the headset. Results can vary with orientation. Neither the translucent hand outline nor a complete skeleton establishes anatomical accuracy. For precision tasks, validate against an independent physical reference.
+
+**Optical** identifies a hand the runtime reports as tracked without a controller. When the source is **Controller**, the app excludes controller animation from the finger measurements. **Unknown** means the runtime did not identify the source reliably. Valid poses can still appear under **Unknown**. If the study requires confirmed optical input, use only the **Optical** observations and document the input method.
+
+### Stream live joints to a computer
+
+Start the receiving program on your computer. Follow the [OSC connection guide](connect.html#connection) to send `/connect` to the app with the computer’s reply IP and listening port. Check for `/test/alive/` with `OK`, then enable **Stream OSC**. The app has one feedback destination. A later connection test or an agent command that supplies a new reply address can redirect the stream.
+
+- **OSC waiting for destination** means the app needs a registered receiver. Repeat `/connect` with the correct reply address.
+- **OSC active** means the app is sending. Check arrival at the receiver, including its listening port and firewall settings. Look for `/xr/hands/joints/left` and `/xr/hands/joints/right` at a target of 25 updates per second. The two messages share an observation number and time. UDP packets can be lost. Positions and radii use millimetres on OSC and metres in the CSV. The existing `/xr/hands/pose` message stays separate.
+- A controller can set `/xr/hands/joints/record` and `/xr/hands/joints/stream` with integer 1 or 0. Send `/xr/hands/joints/get` without arguments to request `/xr/hands/joints/state` and `/xr/hands/joints/quality`. While streaming, periodic quality reports target four per second. Use `/recorder/start` and `/recorder/stop` separately for the session. Turn **Stream OSC** off when finished.
+
+### Replay a saved session
+
+1. Stop recording and choose **Session → Replay saved session**. Use **Previous** and **Next** to find the session’s UTC folder name. Select **Load** and wait for indexing to finish. While a session is loading or loaded, recording stays disabled, even when replay is paused.
+2. Choose **Play** or **Pause** and select **0.25×**, **0.5×**, **1×** or **2×**. Drag along the timeline to seek. In XR, hold the pinch or trigger while dragging. **Step back** and **Step forward** move one observation. Seeking and stepping pause playback.
+3. Check the **L** and **R** tracks. The default left skeleton is cyan and the right is violet. Amber marks gaps on the affected track. Partial hands show only the available joints. Playback leaves breaks across tracking-frame changes and intervals longer than 100 ms. The clock starts at the first joint observation.
+4. Choose **Exit replay** before starting a new recording. Replay draws the saved skeletons at their original world positions. It cannot grab objects, reconstruct the scene or send recorded poses to OSC. An independently enabled stream still carries live input. If you see no hands, check the timeline for gaps and look towards the recorded location.
+
+**No joint sessions** means the app found no local joint files. To review a Quest export on a Windows desktop, extract the ZIP. Copy the dated session folder containing `xr_hand_joints.csv` into the desktop app’s log folder, usually `%USERPROFILE%\AppData\LocalLow\uio\SpatialMAS\SpatialMAS_Logs`. Keep the original folder name and avoid overwriting another session. Select **Refresh** in the replay chooser. If the app reports an unsupported file or invalid sample, try an unedited copy from the original ZIP.
+
 ## Check your session files {#keep-the-complete-recording}
 
-The ZIP contains measurements and event logs. If your protocol needs video or a recording of the sound heard by the participant, capture that separately. Extract the ZIP and keep all six files together. In `session_metadata.json` inside the ZIP, look for `sessionId` (the recording identifier) and `startedUtc` (the start time in UTC). Open a CSV file in a spreadsheet and check for data rows below the headings. Analyse the data according to your needs. For example, if the participant moved a cube, follow its `Id` in `object_state.csv` across successive samples.
+The ZIP contains measurements and event logs. If your protocol needs video or a recording of the sound heard by the participant, capture that separately. Extract the ZIP and keep the six standard files and any optional joint file together. In `session_metadata.json` inside the ZIP, look for `sessionId` (the recording identifier) and `startedUtc` (the start time in UTC). Open a CSV file in a spreadsheet and check for data rows below the headings. Analyse the data according to your needs. For example, if the participant moved a cube, follow its `Id` in `object_state.csv` across successive samples.
 
 The following files are included in the ZIP. See [Data Dictionary for Session Files](#recording-data-dictionary) for what each file contains.
 
@@ -77,6 +120,7 @@ The following files are included in the ZIP. See [Data Dictionary for Session Fi
 |------|-------------------|
 | `session_metadata.json` | The session identifier, recording format, starting configuration and how to interpret coordinates. |
 | `xr_embodiment.csv` | Quest records the participant’s head and tracked hand positions and orientations. Desktop records the virtual camera’s position and orientation. Both include timing, tracking flags and scene information. |
+| `xr_hand_joints.csv` (optional) | Both hands’ joint observations, sources, availability and gaps when **Hand joints → Record** was selected before the session. |
 | `object_state.csv` | Which objects were present and their recorded positions, orientations and dimensions at each sample. |
 | `session_events.csv` | When the app logged changes such as a scene switch, preset change or tracking-origin update. |
 | `calibration.csv` | The starting spatial reference and its revisions during the session. |
@@ -86,7 +130,7 @@ If the download page doesn’t open, enter the address displayed by the running 
 
 ## Data Dictionary for Session Files {#recording-data-dictionary}
 
-Open a filename to see its fields. In the PDF, all six descriptions are expanded. Fields grouped on one row are separate columns or keys in the export.
+Open a filename to see its fields. In the PDF, the descriptions are expanded. Fields grouped on one row are separate columns or keys in the export.
 
 <!-- recording-fields-start -->
 
@@ -107,6 +151,7 @@ The JSON file describes one session. JSON groups related values inside named obj
 | `quaternionOrder` | Rotation components in `xyzw` order. Read the four numbers together as one orientation. |
 | `timeUnits` | Time conventions for the elapsed-millisecond and UTC columns. |
 | `sampling` | Describes frame-limited sampling. Use elapsed times and sample identifiers when comparing observations. |
+| `handJointSchemaVersion`, `handJointSampling` | Present when joint recording is enabled. Identify the optional joint format (version 1), update timing and independent sample sequence. The session format remains version 2. |
 | `objectDimensions` | Convention used to express full sizes in metres along object-local axes. |
 | `calibrationSemantics` | Describes the calibration marker as a reference pose. Moving it leaves recorded world poses in their original frame. |
 | `legacyOsc`, `worldOsc` | Wire conventions for external messages. Legacy physical positions are in millimetres, X right, Y forward, Z up. Position commands under `/world` use millimetres and Unity X, Y, Z axes. |
@@ -134,6 +179,9 @@ The JSON file describes one session. JSON groups related values inside named obj
 | `httpLogServerPort` | TCP port for the app’s recording download page. |
 | `autoStartRecording` | Whether recording is configured to start when the app launches. |
 | `telemetrySampleRateHz` | Requested samples per second for body and object rows. The usual target is 50 Hz. The app captures at most one sample per rendered frame. |
+| `handJointRecordColor`, `handJointStreamColor`, `handJointPreviewColor` | Researcher skeleton colours for recording, live OSC and preview. |
+| `handJointReplayLeftColor`, `handJointReplayRightColor` | Colours for the left and right replay skeletons. |
+| `handJointMarkerRadiusMeters`, `handJointBoneRadiusMeters` | Drawing sizes in metres. For the runtime’s joint radius estimates use the joint CSV. |
 | `scenarioCenter` | Default scene placement centre with `x`, `y`, `z` in world metres. |
 | `scenarioLayout` | Default layout: 0 for Compact, 1 for RoomScale. |
 | `calibrationPosition`, `calibrationRotation` | Configured initial reference pose. Position has `x`, `y`, `z` in metres. Rotation has quaternion components `x`, `y`, `z`, `w`. For the actual reference pose at recording start see `initialCalibration`. |
@@ -225,6 +273,33 @@ One row per captured sample, after the scene has updated. A pose gives an origin
 </details>
 
 <details class="recording-fields">
+<summary>xr_hand_joints.csv · Optional palm, wrist and finger observations</summary>
+
+One row contains both hands, with 26 joint positions and orientations per side when fully available. The app samples the XR Hands **Dynamic** update. It skips duplicate updates made for rendering. If updates stop entirely, the app writes empty observations about every 100 ms while it is running. Preserve these gaps. Blank measurements mean unavailable, and a numeric zero can be a real coordinate.
+
+| Field | What it records |
+|:---|:---|
+| `SessionId`, `SchemaVersion` | Identifier for the session and the joint file’s own format version (1). |
+| `TimestampISO`, `ElapsedMs`, `Frame` | UTC logging time, milliseconds on the session clock and Unity frame number. These describe when the app observed the data. Hardware capture time can differ. |
+| `SampleId` | Independent joint observation number. A streamed observation uses the same number for the two OSC hand messages and its CSV row. This sequence can continue across sessions. |
+| `TrackingRevision`, `CalibrationRevision` | Tracking frame and reference versions. Look up `tracking_frame` in `session_events.csv` and the matching `Revision` in `calibration.csv` for this session. |
+| `CoordinatesValid` | Use 1 for physical analysis. This checks scale. Check the hand source and individual joint availability separately. |
+| `L_source`, `R_source` | Each hand’s reported source, `Optical`, `Controller` or `Unknown`. |
+| `L_updated`, `R_updated` | 1 when the app accepted a fresh tracked-hand update for that side. Check the required joint’s validity, too. |
+| `L_valid_mask`, `R_valid_mask` | A set bit indicates that the corresponding joint has a usable position and orientation. |
+| `L_fidelity_mask`, `R_fidelity_mask` | A set bit means the provider flagged a valid pose as high fidelity. A clear bit can mean this flag is unavailable. Neither value quantifies measurement error. |
+| `L_radius_mask`, `R_radius_mask` | A set bit identifies an available radius, independently of pose validity. |
+| `L_hand_scale_sensor`, `R_hand_scale_sensor` | Optional dimensionless scale estimated by the runtime. |
+| `L_hand_scale_current`, `R_hand_scale_current` | Optional dimensionless scale used by the runtime. Recorded positions already include runtime scaling. Do not multiply them again. Leave blanks missing. |
+| `*_x_m`, `*_y_m`, `*_z_m` | Joint position in world metres. X points right, Y up and Z forward. For example, `R_IndexTip_y_m` is the right index fingertip’s world height. |
+| `*_qx`, `*_qy`, `*_qz`, `*_qw` | World orientation of that joint as one quaternion in X, Y, Z, W order. |
+| `*_radius_m` | Joint radius in metres when available. |
+
+Each mask uses OpenXR joint numbers as bit positions, beginning with bit 0. The order is palm 0, wrist 1, thumb 2–5, index 6–10, middle 11–15, ring 16–20 and little finger 21–25. Finger joints run from the metacarpal to the tip. For example, check bit 10 of `R_valid_mask` before analysing `R_IndexTip`. The Unity repository’s `docs/HAND_JOINTS.md` gives the complete schema and OSC decoding example.
+
+</details>
+
+<details class="recording-fields">
 <summary>object_state.csv · Virtual objects</summary>
 
 One row for each active agent, boundary or active arrow included in a sample. Use the session and sample identifiers to match it to the corresponding body row. When following an object, also track its kind, identifier and any scene resets or switches.
@@ -311,7 +386,7 @@ Each row is an [Open Sound Control (OSC)](what-is-osc.html) message logged by Sp
 | `SessionId` | Unique recording identifier. Match this value across files from the same session. |
 | `Direction` | `IN` for a message received by SpatialMAS, `OUT` for an outgoing message logged by its OSC router. |
 | `OscAddress` | OSC address of the logged message, such as `/connect` for the incoming request or `/test/alive/` for the outgoing reply. |
-| `Arguments` | Ordered argument values rendered as text in a single CSV field. Values are comma-separated and can be empty. Numbers may be rounded for text output. Use a CSV reader to preserve quoted fields. |
+| `Arguments` | Ordered argument values rendered as text in a single CSV field. Values are comma-separated and can be empty. Numbers may be rounded for text output. The outgoing left and right joint messages log only `SampleId`. Enable joint recording to save their measurements. |
 
 </details>
 
@@ -322,7 +397,8 @@ Each row is an [Open Sound Control (OSC)](what-is-osc.html) message logged by Sp
 Start with a question about the activity. For example, you could compare the virtual paths of two objects, measure how long a participant held the viewpoint in one direction, or compare tracked hand movement before and after a scene change. Choose the rows and fields that represent the measurement on the device you used.
 
 - **Match samples.** Join the embodiment and object tables using both `SessionId` and `SampleId`. One embodiment sample can have many object rows. Follow an individual object using its type and ID within the relevant scene and trial.
-- **Measure elapsed time.** Use `ElapsedMs` to calculate durations. The default target is 50 samples per second, with at most one observation per rendered frame. Actual intervals can vary.
+- **Align joint data by time.** Select the same `SessionId` and compare `ElapsedMs` across files. Joint and body sample numbers are independent. Never join them by `SampleId` or row number. For a fingertip-to-object distance, find the closest valid object observation in time, check the time difference against your study’s tolerance and exclude pairs spanning a tracking change or gap.
+- **Measure elapsed time.** Use `ElapsedMs` to calculate durations. Body and object sampling targets 50 samples per second by default, with at most one observation per rendered frame. Joint updates have their own timing. Actual intervals can vary.
 - **Check tracking quality.** For physical head or hand movement, keep samples with valid coordinates and the relevant tracking flag set to 1. Inspect gaps before computing distances or speeds. Use the camera pose for desktop viewpoint analyses.
 - **Identify trial conditions.** Scene switches and preset changes can occur within a recording. Compare the events and scene context with your study notes to select the intended intervals. To record another trial separately, stop the current recording and start a new one.
 
@@ -330,7 +406,7 @@ For a worked example, the [browser analysis workbook](handbook.html#workbench) c
 
 ### Align with a physical reference if your study uses one
 
-When you compare SpatialMAS data with another tracking system, choose a point and orientation that both systems can observe. On Quest, open **Researcher Panel → Setup → Calibration reference**. On desktop, press **H** if the **Researcher Control Panel** is hidden, then find **Calibration reference** below the layout controls. Select **Unlock**, move and rotate the marker to align it with your reference, check **Pose details**, then select **Lock**. You can hide the marker afterwards. The recorded positions use world coordinates. Match each sample’s calibration revision to the reference pose in the calibration file when transforming data into another coordinate frame.
+When you compare SpatialMAS data with another tracking system, choose a point and orientation that both systems can observe. On Quest or desktop, open **Researcher Panel → Setup → Calibration reference**. Select **Unlock**, move and rotate the marker to align it with your reference, check **Pose details**, then select **Lock**. You can hide the marker afterwards. The recorded positions, including individual joints, use world coordinates. Match each sample’s calibration revision to the reference pose in the calibration file when transforming data into another coordinate frame.
 
 Check alignment again after the headset wakes or the tracking origin changes. The newer reference controls still need feedback from headset sessions. For timing comparisons with external sensors or measured sound onset, establish a shared timing reference for those instruments separately.
 

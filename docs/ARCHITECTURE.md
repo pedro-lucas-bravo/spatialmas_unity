@@ -145,11 +145,18 @@ Scenario placement is an ordinary world-meter spawn center. Compact/RoomScale la
 
 ## 6. Recording Schema Version 2
 
-Each session creates five CSVs and one JSON sharing a unique session ID. Files use `CreateNew`; rapid restart cannot truncate an earlier session. Every session starts with a calibration snapshot; its first sampled frame records the current scenario identity/layout/centers/pause state and tracking frame, including after a stop/start within one frame.
+Each session creates five CSVs and one JSON sharing a unique session ID. Selecting **Session → Hand joints → Record** adds a sixth CSV with its own versioned schema. Files use `CreateNew` so rapid restart cannot truncate an earlier session. Every session starts with a calibration snapshot. Its first sampled frame records the current scenario identity/layout/centers/pause state and tracking frame, including after a stop/start within one frame.
+
+### Hand observations
+
+`HandJointSession` consumes XR Hands Dynamic callbacks on the Unity thread. It reads the current source and optional scales from two independent OpenXR features on the existing hand trackers. The same immutable-in-transit observation goes to a bounded writer queue when recording and to the OSC router when streaming is due. The writer copies all values, uses no Unity scene objects, drains on flush and joins on stop. A full queue applies backpressure. The main recorder remains responsible for session lifetime and prevents simultaneous recording and replay. The HTTP server streams both individual downloads and ZIP members.
+
+`HandJointReplay` indexes a completed local CSV off the main thread. Only the researcher mesh renderer reads its output. Live input and streaming continue to use the XR provider. The joint sample counter is independent of body/object sampling. Align on session and elapsed time across streams. See [Hand joint capture and replay](HAND_JOINTS.md) for timing, schema, unavailable data and checks.
 
 | File prefix | Contents |
 | --- | --- |
-| `osc_traffic_` | Raw inbound/outbound protocol messages; interpretation follows each endpoint's units and axis convention. |
+| `osc_traffic_` | Inbound/outbound protocol messages. The two joint payload addresses log only their sample ID to keep joint recording independent of streaming. |
+| `xr_hand_joints.csv` | Optional. One pair of hand observations per Dynamic update or explicit gap marker. |
 | `xr_embodiment_` | World head/hand poses, full quaternions, tracking flags, desktop/XR source, physical repeller settings, active scenario/layout/center, reference ID/revision, tracking revision, and XR-origin pose/scale. |
 | `object_state_` | Actual sampled agents, boundaries, and active arrows: kind/ID, world pose, dimensions, movement mode, grabbed/interactable flags, and calibration/tracking revisions. |
 | `calibration_` | Initial reference snapshot and every reference pose/visibility/lock revision. |

@@ -1,10 +1,13 @@
 using System.Collections;
 using System.Collections.Generic;
+using System.IO;
 using System.Reflection;
 using NUnit.Framework;
 using SpatialMAS.Core;
+using SpatialMAS.Logging;
 using SpatialMAS.Networking;
 using SpatialMAS.UI;
+using SpatialMAS.XR;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.TestTools;
@@ -21,6 +24,7 @@ namespace SpatialMAS.Tests.PlayMode
         private Camera _camera;
         private TestWorldPanelHud _hud;
         private SimulationCommandBus _bus;
+        private DataRecordingService _jointRecorder;
 
         [SetUp]
         public void SetUp()
@@ -44,6 +48,12 @@ namespace SpatialMAS.Tests.PlayMode
         {
             foreach (var go in _objects) if (go != null) Object.DestroyImmediate(go);
             _objects.Clear();
+            if (_jointRecorder != null)
+            {
+                _jointRecorder.Dispose();
+                Directory.Delete(_jointRecorder.LogsDirectory, true);
+                _jointRecorder = null;
+            }
             if (_previousEventSystem != null && _previousEventSystem.isActiveAndEnabled)
                 EventSystem.current = _previousEventSystem;
         }
@@ -165,6 +175,217 @@ namespace SpatialMAS.Tests.PlayMode
             Assert.IsFalse(session.transform.Find("Diagnostics").gameObject.activeSelf);
             session.transform.Find("Show Diagnostics").GetComponent<Button>().onClick.Invoke();
             Assert.IsTrue(session.transform.Find("Diagnostics").gameObject.activeSelf);
+        }
+
+        [Test]
+        public void HandJointControls_SyncLiveOptionsAndLockOnlyRecordingDuringSession()
+        {
+            var joints = BindJointControls();
+            var page = Panel.Find("Session Content/Hand joints");
+            var record = page.Find("Live/Record").GetComponent<Toggle>();
+            var stream = page.Find("Live/Stream OSC").GetComponent<Toggle>();
+            var preview = page.Find("Live/Show skeleton").GetComponent<Toggle>();
+            Assert.AreEqual(3, page.Find("Live").GetComponentsInChildren<Toggle>(true).Length);
+            var replay = page.Find("Replay saved session").GetComponent<Button>();
+            Assert.IsFalse(record.isOn || stream.isOn || preview.isOn);
+            preview.isOn = true;
+            ProcessControls();
+            Assert.IsTrue(joints.ShowSkeleton);
+            Assert.IsFalse(joints.RecordEnabled || joints.StreamEnabled);
+
+            record.isOn = true;
+            ProcessControls();
+            Assert.IsTrue(joints.RecordEnabled);
+            Assert.IsFalse(_jointRecorder.IsRecording, "Arming joint inclusion must not start a session.");
+            _bus.SetRecordingState(true);
+            ProcessControls();
+            Assert.IsTrue(joints.RecordingJoints);
+            Assert.IsFalse(record.interactable || replay.interactable);
+            Assert.IsTrue(stream.interactable && preview.interactable);
+
+            // Also reject a stale pointer event queued across a recording boundary.
+            record.onValueChanged.Invoke(false);
+            preview.isOn = false;
+            stream.isOn = true;
+            ProcessControls();
+            Assert.IsTrue(joints.RecordEnabled && joints.StreamEnabled);
+            Assert.IsFalse(joints.ShowSkeleton);
+            Assert.IsTrue(System.Array.Exists(page.GetComponentsInChildren<TMPro.TextMeshProUGUI>(),
+                label => label.text.Contains("REC active") && label.text.Contains("waiting for destination")));
+            _bus.SetRecordingState(false);
+            joints.RecordEnabled = false;
+            joints.StreamEnabled = false;
+            ProcessControls();
+            Assert.IsTrue(record.interactable && replay.interactable);
+            Assert.IsFalse(record.isOn || stream.isOn);
+        }
+
+        [Test]
+        public void HandOutputIcon_IndicatesOnlyActiveOutputsAcrossTabs()
+        {
+            var joints = BindJointControls();
+            var hand = Panel.Find("Hand output").GetComponent<RawImage>();
+            var dot = Panel.Find("Hand recording").GetComponent<RawImage>();
+            var waves = Panel.Find("Hand streaming").GetComponent<RawImage>();
+            void Check(bool record, bool stream)
+            {
+                ProcessControls();
+                Assert.AreEqual(record || stream, hand.enabled);
+                Assert.AreEqual(record, dot.enabled);
+                Assert.AreEqual(stream, waves.enabled);
+                if (hand.enabled) Assert.AreEqual(stream ? joints.StreamColor : joints.RecordColor, hand.color);
+                if (record) Assert.AreEqual(joints.RecordColor, dot.color);
+                if (stream) Assert.AreEqual(joints.StreamColor, waves.color);
+            }
+            Assert.IsFalse(hand.raycastTarget || dot.raycastTarget || waves.raycastTarget);
+            _bus.SetRecordingState(true);
+            Check(false, false);
+            _bus.SetRecordingState(false);
+            joints.RecordEnabled = joints.StreamEnabled = true;
+            Check(false, false);
+            _bus.SetRecordingState(true);
+            Check(true, false);
+            Panel.Find("Run").GetComponent<Button>().onClick.Invoke();
+            joints.HasDestination = true;
+            Check(true, true);
+            _hud.GetComponent<XRResearcherPanelLifecycle>().ResearcherMode = false;
+            Check(false, false);
+            _hud.GetComponent<XRResearcherPanelLifecycle>().RecoverResearcherAccess();
+            _bus.SetRecordingState(false);
+            Check(false, true);
+            joints.StreamEnabled = false;
+            Check(false, false);
+        }
+
+        [Test]
+        public void HandJointIndicator_CloseKeepsLiveStatusAndParticipantModeHidesWithoutChangingOutputs()
+        {
+            var joints = BindJointControls();
+            var lifecycle = _hud.GetComponent<XRResearcherPanelLifecycle>();
+            _hud.enabled = true;
+            joints.StreamEnabled = true;
+            joints.RecordEnabled = true;
+            _bus.SetRecordingState(true);
+            lifecycle.Hide();
+            ProcessControls();
+            var badge = Camera.main.transform.Find("Hand joint status");
+            Assert.IsTrue(badge != null && badge.gameObject.activeInHierarchy);
+            Assert.IsNull(badge.GetComponent<GraphicRaycaster>());
+            foreach (var graphic in badge.GetComponentsInChildren<Graphic>())
+                Assert.IsFalse(graphic.raycastTarget);
+            Assert.IsTrue(joints.ResearcherVisible);
+            lifecycle.ResearcherMode = false;
+            Assert.IsFalse(badge.gameObject.activeSelf || joints.ResearcherVisible);
+            Assert.IsTrue(joints.StreamEnabled && joints.RecordingJoints);
+            lifecycle.RecoverResearcherAccess();
+            ProcessControls();
+            Assert.IsTrue(joints.ResearcherVisible);
+            Assert.IsFalse(badge.gameObject.activeSelf);
+            _bus.SetRecordingState(false);
+            joints.StreamEnabled = joints.RecordEnabled = false;
+            lifecycle.Hide();
+            ProcessControls();
+            Assert.IsFalse(badge.gameObject.activeSelf);
+        }
+
+        [UnityTest]
+        public IEnumerator HandJointReplay_PanelLoadsSeeksStepsAndBlocksRecordingUntilExit()
+        {
+            var joints = BindJointControls();
+            var replay = joints.Replay;
+            var session = Directory.CreateDirectory(Path.Combine(_jointRecorder.LogsDirectory, "2026-01-01_12-00-00-000"));
+            var frame = new HandJointFrame { SessionId = "test", TimestampUtc = System.DateTime.UtcNow };
+            string first = HandJointCsv.Format(frame);
+            frame.SampleId++;
+            frame.ElapsedMs = 200;
+            File.WriteAllLines(Path.Combine(session.FullName, HandJointCsv.FileName),
+                new[] { HandJointCsv.Header, first, HandJointCsv.Format(frame) });
+
+            var page = Panel.Find("Session Content/Hand joints");
+            var record = Panel.Find("Session Content/Start recording").GetComponent<Button>();
+            void Click(string path)
+            {
+                page.Find(path).GetComponent<Button>().onClick.Invoke();
+                ProcessControls();
+            }
+            Click("Replay saved session");
+            Assert.AreEqual(session.Name, replay.SelectedName);
+            Assert.IsTrue(page.Find("Replay").gameObject.activeSelf);
+            Click("Replay/Load");
+            Assert.IsTrue(replay.Active);
+            Assert.IsFalse(record.interactable);
+            record.onClick.Invoke();
+            ProcessControls();
+            Assert.IsFalse(_jointRecorder.IsRecording);
+
+            float deadline = Time.realtimeSinceStartup + 5f;
+            while (replay.Loading && Time.realtimeSinceStartup < deadline)
+            {
+                yield return null;
+                replay.Tick(0);
+            }
+            ProcessControls();
+            Assert.AreEqual(2, replay.Count, replay.Status);
+            var slider = page.Find("Replay/Playback/Scrub").GetComponent<Slider>();
+            Assert.IsNotNull(slider.GetComponent<RawImage>().texture);
+            Click("Replay/Playback/0.5×");
+            Assert.AreEqual(.5f, replay.Speed);
+            Click("Replay/Playback/Play");
+            Assert.IsTrue(replay.Playing);
+            slider.value = .5f;
+            ProcessControls();
+            Assert.IsFalse(replay.Playing);
+            Assert.IsNull(replay.Current, "Seeking into a discontinuity cannot carry forward the previous pose.");
+            Click("Replay/Playback/Step forward");
+            Assert.AreEqual(1, replay.Index);
+            Click("Replay/Playback/Step back");
+            Assert.AreEqual(0, replay.Index);
+            Click("Replay saved session");
+            Assert.IsFalse(replay.Active);
+            Assert.IsTrue(record.interactable);
+        }
+
+        [Test]
+        public void HandJointOverlay_UsesWorldPointsAndDropsIncidentBonesWithoutColliders()
+        {
+            var session = BindJointControls();
+            var frame = new HandJointFrame();
+            frame.Left.Updated = true;
+            frame.Left.Valid = (1u << 9) | (1u << 10);
+            frame.Left.Poses[9] = new Pose(new Vector3(0, 1, 2), Quaternion.identity);
+            frame.Left.Poses[10] = new Pose(new Vector3(.04f, 1, 2), Quaternion.identity);
+            using var overlay = new HandSkeletonOverlay(session.transform);
+            overlay.Draw(frame, null, session);
+            var visual = session.transform.Find("Research hand skeleton");
+            Assert.IsNull(visual.GetComponentInChildren<Collider>());
+            var mesh = visual.GetComponent<MeshFilter>().sharedMesh;
+            Assert.AreEqual(20, mesh.vertexCount);
+            Assert.Less(Vector3.Distance(visual.TransformPoint(mesh.bounds.center), new Vector3(.02f, 1, 2)), .0001f);
+            frame.Left.Valid = 1u << 10;
+            overlay.Draw(frame, null, session);
+            Assert.AreEqual(6, mesh.vertexCount, "A missing distal point must hide its adjacent bone.");
+            frame.Left.Source = HandJointSource.Controller;
+            overlay.Draw(frame, null, session);
+            Assert.IsFalse(visual.GetComponent<MeshRenderer>().enabled);
+        }
+
+        private HandJointSession BindJointControls()
+        {
+            string temp = Path.Combine(Path.GetTempPath(), "SpatialMAS_Panel_" + System.Guid.NewGuid().ToString("N"));
+            _jointRecorder = new DataRecordingService(_bus, temp);
+            _hud.Initialize(_bus, new SpatialCoordinateMapper(), null, null, null, null, null, null, _jointRecorder, null);
+            var joints = _hud.gameObject.AddComponent<HandJointSession>();
+            joints.Initialize(_jointRecorder);
+            joints.enabled = false; // Test UI actions without external input or automatic replay ticks.
+            _hud.BindHandJoints(joints);
+            Panel.Find("Session").GetComponent<Button>().onClick.Invoke();
+            return joints;
+        }
+
+        private void ProcessControls()
+        {
+            Invoke(_hud, "ProcessDeferredUiActions");
+            Invoke(_hud, "UpdateWorldCanvasText");
         }
 
         [Test]

@@ -12,7 +12,7 @@ namespace SpatialMAS.Networking
     /// and v2 (SpatialMAS XR & Scenario) messages into SimulationCommandBus commands,
     /// and forwards outgoing world events back over UDP.
     /// </summary>
-    public class OscProtocolRouter : IDisposable
+    public partial class OscProtocolRouter : IDisposable
     {
         private readonly SimulationCommandBus _bus;
         private readonly SpatialCoordinateMapper _mapper;
@@ -83,7 +83,8 @@ namespace SpatialMAS.Networking
                     string ip = msg.GetString(0, _client.RemoteIp);
                     int port = msg.GetInt(1, _client.RemotePort);
                     float testVal = msg.GetFloat(2, 1f);
-                    _client.SetDestination(ip, port);
+                    RegisterDestination(ip, port, msg.ArgCount >= 2 && msg.Arguments[0] is string &&
+                        msg.GetInt(1, 0) > 0);
                     _bus.NotifyTestAlive(ip, port, testVal);
 
                     // Reply with HS-ims expected handshake acknowledgment (/test/alive/ <ip> <port> "OK")
@@ -110,7 +111,7 @@ namespace SpatialMAS.Networking
                         string remoteIp = msg.GetString(4, _client.RemoteIp);
                         int remotePort = msg.GetInt(5, _client.RemotePort);
 
-                        _client.SetDestination(remoteIp, remotePort);
+                        RegisterDestination(remoteIp, remotePort);
                         float sizeMeters = rawSizeMeters;
                         _bus.InstantiateAgents(shape, movMode, nAgents, sizeMeters, remoteIp, remotePort);
                     }
@@ -159,7 +160,7 @@ namespace SpatialMAS.Networking
                         string remoteIp = msg.GetString(3, _client.RemoteIp);
                         int remotePort = msg.GetInt(4, _client.RemotePort);
 
-                        _client.SetDestination(remoteIp, remotePort);
+                        RegisterDestination(remoteIp, remotePort);
                         int idCount = Mathf.Min(msg.ArgCount - 5, 512);
                         int[] ids = new int[idCount];
                         for (int i = 0; i < idCount; i++)
@@ -768,15 +769,28 @@ namespace SpatialMAS.Networking
                     break;
                 }
 
+                case JointPrefix + "record":
+                case JointPrefix + "stream":
+                case JointPrefix + "get":
+                    HandleJointControl(msg, addr);
+                    break;
+
                 case "/recorder/start":
                 {
+                    if (_joints?.Replay.Active == true)
+                    {
+                        ReportError(addr, "Close hand replay before recording.");
+                        break;
+                    }
                     _bus.SetRecordingState(true);
+                    _joints?.NotifyState();
                     break;
                 }
 
                 case "/recorder/stop":
                 {
                     _bus.SetRecordingState(false);
+                    _joints?.NotifyState();
                     break;
                 }
 
@@ -1021,6 +1035,7 @@ namespace SpatialMAS.Networking
 
         public void Dispose()
         {
+            BindHandJoints(null);
             _bus.OnAgentMovedByUserUnity -= HandleAgentMovedByUser;
             _bus.OnBoundaryMovedByUser -= HandleBoundaryMovedByUser;
             _bus.OnAgentTouchEvent -= HandleAgentTouch;

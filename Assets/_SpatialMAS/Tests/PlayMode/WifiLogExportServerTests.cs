@@ -33,7 +33,9 @@ namespace SpatialMAS.Tests.PlayMode
                     File.Move(file, Path.Combine(tempDir, Path.GetFileNameWithoutExtension(file) +
                         "_" + first + Path.GetExtension(file)));
                 Directory.Delete(firstDirectory);
+                recorder.RecordHandJoints = true;
                 recorder.StartRecording("second");
+                recorder.LogHandJoints(new SpatialMAS.XR.HandJointFrame { SampleId = 321 });
                 string secondDirectory = Path.GetDirectoryName(recorder.ActiveMetadataPath);
                 string secondFolder = Path.GetFileName(secondDirectory);
                 string second = "folder-" + secondFolder;
@@ -79,6 +81,9 @@ namespace SpatialMAS.Tests.PlayMode
                 }
 
                 recorder.StopRecording();
+                var joints = http.GetStringAsync(url + "/logs/" + secondFolder + "/xr_hand_joints.csv");
+                while (!joints.IsCompleted) yield return null;
+                Assert.AreEqual(File.ReadAllText(recorder.ActiveHandJointsCsvPath), joints.Result);
                 var completed = http.GetAsync(url + "/sessions/" + second + ".zip");
                 while (!completed.IsCompleted) yield return null;
                 using (var response = completed.Result)
@@ -90,8 +95,10 @@ namespace SpatialMAS.Tests.PlayMode
                     using var zip = new ZipArchive(new MemoryStream(body.Result), ZipArchiveMode.Read);
                     var expected = Directory.GetFiles(secondDirectory)
                         .Select(path => secondFolder + "/" + Path.GetFileName(path)).ToArray();
-                    Assert.AreEqual(6, expected.Length);
+                    Assert.AreEqual(7, expected.Length);
                     CollectionAssert.AreEquivalent(expected, zip.Entries.Select(entry => entry.FullName).ToArray());
+                    using var jointReader = new StreamReader(zip.GetEntry(secondFolder + "/xr_hand_joints.csv").Open());
+                    Assert.AreEqual(joints.Result, jointReader.ReadToEnd());
                 }
             }
             finally

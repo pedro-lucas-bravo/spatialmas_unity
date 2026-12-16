@@ -150,6 +150,53 @@ The `/world` aliases retain the endpoint signatures in Section 2.1, with physica
 
 ---
 
+### Optional hand joints (v1)
+
+Use `/connect` with the receiver's IPv4 address and UDP port first. The same single feedback destination serves these messages and existing feedback. A later explicit destination registration can redirect them. Use a trusted network. Stream and Record are independent, initially off, and survive scenario changes. Neither changes `/xr/hands/pose`. A successful registration identifies an address. UDP does not confirm delivery.
+
+| Direction | Address | Arguments and behavior |
+| --- | --- | --- |
+| In | `/xr/hands/joints/record` | One int 0 or 1. Set inclusion for subsequent normal recordings. Locked throughout any recording. |
+| In | `/xr/hands/joints/stream` | One int 0 or 1. Send live joint observations independently of recording. Wait for an explicit destination if necessary. |
+| In | `/xr/hands/joints/get` | No arguments. Request state and quality. |
+| Out | `/xr/hands/joints/state` | Eight ints in order — version, record enabled, stream enabled, normal recorder active, recording joints, destination registered, streaming to destination, replay active. Flags are 0/1. |
+| Out | `/xr/hands/joints/quality` | Version int followed by left then right groups of (source int, valid pose count int, recent fresh Hz float, gap episodes int, sustained loss int). Sent on get and approximately four times per second while streaming. |
+| Out | `/xr/hands/joints/left`, `/xr/hands/joints/right` | Two independent complete messages per selected observation, targeting 25 pairs/s when updates permit. Each carries one entire hand, including an unavailable hand with empty masks. |
+
+Use `/recorder/start` and `/recorder/stop` as usual. Closing replay is required before starting a session. A locked Record request or invalid control returns `/error`. Use `get` to resynchronise after reconnecting. Joint-aware receivers also receive state changes made on the panel. There is no per-client subscription. Existing explicit endpoint forms of `/test/alive`, `/agents/instantiate` and `/agents/add/id` can set the same destination.
+
+#### Joint message layout
+
+Each left or right packet contains 224 OSC arguments. All offsets below are zero-based. The field order is identical for both hands.
+
+| Indices | OSC types | Meaning |
+| --- | --- | --- |
+| 0–3 | `i i h i` | Version 1, joint sample ID, elapsed **microseconds** (signed 64-bit), Unity frame |
+| 4–8 | `i i i i i` | Source (0 unknown, 1 optical, 2 controller), hand updated, coordinates valid, tracking revision, calibration revision |
+| 9–11 | `i i i` | Pose, high fidelity and radius masks. Bit j corresponds to OpenXR ID j. |
+| 12–15 | `i f f s` | Scale availability (bit 0 sensor, bit 1 current), sensor scale, current scale, session ID (empty outside recording) |
+| 16–223 | 26 groups of eight `f` | World X Y Z in **mm**, quaternion X Y Z W, radius in **mm**. Absent values use zero padding. Read the masks before interpreting values. |
+
+Pair messages by session ID and joint sample ID. Both sides carry the same elapsed time. A stream outside a session uses elapsed time since the joint component was created. Session start switches to the recording clock, and stop returns to the running clock. Arrival order, delivery and fixed intervals are not guaranteed. Each UDP payload is 1,152 bytes outside a recording or 1,184 bytes with the 32-character session ID. Only the joint sample ID is logged for these outgoing packets in `osc_traffic.csv`.
+
+This Python callback accepts decoded arguments from `python-osc`. Map it to both joint addresses in your existing receiver. The example reads the index fingertip. See [joint IDs and recording units](HAND_JOINTS.md).
+
+```python
+def hand(address, *a):
+    if len(a) != 224 or a[0] != 1:
+        return
+    j = 10
+    k = 16 + 8 * j
+    if a[4] == 2 or not (a[5] and a[6] and a[9] & (1 << j)):
+        return
+    xyz_m = tuple(v / 1000 for v in a[k:k+3])
+    quat_xyzw = a[k+3:k+7]
+    radius_m = a[k+7] / 1000 if a[11] & (1 << j) else None
+    sensor = a[13] if a[12] & 1 else None
+    current = a[14] if a[12] & 2 else None
+    print(address, a[15], a[1], a[2] / 1000, a[4], xyz_m, quat_xyzw, radius_m, sensor, current)
+```
+
 ## 4. Dual-Compatible Synthesizer CC Parameter Table
 
 [`NativeDspSynthesizer.cs`](../Assets/_SpatialMAS/Runtime/Audio/NativeDspSynthesizer.cs) resolves the historical CC ID mismatch between `human_swarm_examples/README.md` and `CsoundBasicSynthesizer.cs` by accepting **both** CC numbers for every parameter:

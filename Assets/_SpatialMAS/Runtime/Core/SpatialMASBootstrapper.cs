@@ -66,6 +66,7 @@ namespace SpatialMAS.Core
         public ScenarioManager ScenarioManager { get; private set; }
         public DataRecordingService RecordingService { get; private set; }
         public EmbodimentTelemetrySampler TelemetrySampler { get; private set; }
+        public HandJointSession HandJoints { get; private set; }
         public WifiLogExportServer WifiLogServer { get; private set; }
         public SpatialResearcherHUD ResearcherHud { get; private set; }
 
@@ -187,6 +188,10 @@ namespace SpatialMAS.Core
                 BoundaryManager,
                 ArrowManager);
 
+            HandJoints = GetOrAddChildComponent<HandJointSession>("HandJointSession");
+            HandJoints.Initialize(RecordingService, TelemetrySampler, CalibrationReference, _config);
+            OscRouter.BindHandJoints(HandJoints);
+
             // 8. Spatial Researcher HUD
             ResearcherHud = GetOrAddChildComponent<SpatialResearcherHUD>("SpatialResearcherHUD");
             ResearcherHud.ApplyPanelSettings(_config);
@@ -203,6 +208,7 @@ namespace SpatialMAS.Core
                 WifiLogServer,
                 DesktopRig,
                 CalibrationReference);
+            ResearcherHud.BindHandJoints(HandJoints);
         }
 
         private void Update()

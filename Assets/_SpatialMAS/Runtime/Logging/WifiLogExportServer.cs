@@ -146,8 +146,7 @@ namespace SpatialMAS.Logging
                             if (file != null)
                             {
                                 bool isMetadata = file.Extension.Equals(".json", StringComparison.OrdinalIgnoreCase);
-                                byte[] fileBytes = ReadFileShared(file.FullName);
-                                await WriteHttpResponseAsync(stream, "200 OK", isMetadata ? "application/json; charset=utf-8" : "text/csv; charset=utf-8", fileBytes, file.Name).ConfigureAwait(false);
+                                await SendFileAsync(stream, file, isMetadata, token).ConfigureAwait(false);
                             }
                             else
                             {
@@ -230,13 +229,22 @@ namespace SpatialMAS.Logging
             await stream.FlushAsync().ConfigureAwait(false);
         }
 
-        private static byte[] ReadFileShared(string fullPath)
+        private static async Task SendFileAsync(Stream stream, FileInfo file, bool metadata, CancellationToken token)
         {
-            using (var fs = new FileStream(fullPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
-            using (var ms = new MemoryStream((int)fs.Length))
+            using (var fs = new FileStream(file.FullName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
             {
-                fs.CopyTo(ms);
-                return ms.ToArray();
+                long remaining = fs.Length;
+                await WriteHttpHeadersAsync(stream, "200 OK", metadata ? "application/json; charset=utf-8" :
+                    "text/csv; charset=utf-8", remaining, file.Name).ConfigureAwait(false);
+                var buffer = new byte[65536];
+                while (remaining > 0)
+                {
+                    int count = await fs.ReadAsync(buffer, 0, (int)Math.Min(buffer.Length, remaining), token).ConfigureAwait(false);
+                    if (count == 0) throw new EndOfStreamException();
+                    await stream.WriteAsync(buffer, 0, count, token).ConfigureAwait(false);
+                    remaining -= count;
+                }
+                await stream.FlushAsync(token).ConfigureAwait(false);
             }
         }
 
@@ -254,7 +262,7 @@ namespace SpatialMAS.Logging
         }
 
         private static async Task WriteHttpHeadersAsync(Stream stream, string status, string contentType,
-            int? contentLength, string attachmentFileName)
+            long? contentLength, string attachmentFileName)
         {
             var sb = new StringBuilder(256);
             sb.Append("HTTP/1.1 ").Append(status).Append("\r\n");

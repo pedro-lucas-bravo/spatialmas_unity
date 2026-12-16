@@ -5,6 +5,7 @@ using System.Globalization;
 using System.IO;
 using System.Text;
 using SpatialMAS.Core;
+using SpatialMAS.XR;
 using UnityEngine;
 
 namespace SpatialMAS.Logging
@@ -19,6 +20,7 @@ namespace SpatialMAS.Logging
             "osc_traffic.csv", "xr_embodiment.csv", "object_state.csv", "calibration.csv",
             "session_events.csv", "session_metadata.json"
         };
+        private static readonly string[] JointSessionFiles = new List<string>(SessionFiles) { HandJointCsv.FileName }.ToArray();
         private const string SamplePrefix = "TimestampISO,ElapsedMs,SampleId,Frame,SessionId";
         private const string EmbodimentHeader = SamplePrefix +
             ",Scenario,Layout,XRMode,ActiveAgents,FrameTimeMs,CoordinatesValid,CalibrationId,CalibrationRevision,TrackingRevision" +
@@ -43,6 +45,24 @@ namespace SpatialMAS.Logging
         private StreamWriter _oscWriter, _embodimentWriter, _objectWriter, _calibrationWriter, _eventsWriter;
         private bool _isRecording;
         private long _nextSampleId;
+        private HandJointWriter _jointWriter;
+        private bool _recordHandJoints;
+        public bool RecordHandJoints
+        {
+            get => _recordHandJoints;
+            set { lock (_lock) if (!_isRecording) _recordHandJoints = value; }
+        }
+        public bool HandReplayActive { get; private set; }
+        public bool TryBeginHandReplay()
+        {
+            lock (_lock)
+            {
+                if (_isRecording || HandReplayActive) return false;
+                return HandReplayActive = true;
+            }
+        }
+        public void EndHandReplay() { lock (_lock) HandReplayActive = false; }
+        public string ActiveHandJointsCsvPath { get; private set; }
 
         public string LogsDirectory => _logsDirectory;
         public string ActiveOscCsvPath { get; private set; }
@@ -84,13 +104,13 @@ namespace SpatialMAS.Logging
         {
             lock (_lock)
             {
-                if (_isRecording) return;
+                if (_isRecording || HandReplayActive) return;
                 string sessionId = Guid.NewGuid().ToString("N");
                 DateTime start = DateTime.UtcNow;
                 string startedUtc = start.ToString("O", CultureInfo.InvariantCulture);
                 string directory = CreateSessionDirectory(start);
                 string safeTag = SanitizeSessionTag(sessionTag);
-                string[] paths = Array.ConvertAll(SessionFiles, file => Path.Combine(directory, file));
+                string[] paths = Array.ConvertAll(_recordHandJoints ? JointSessionFiles : SessionFiles, file => Path.Combine(directory, file));
                 string[] headers = { "TimestampISO,ElapsedMs,Direction,OscAddress,Arguments,SessionId", EmbodimentHeader, ObjectHeader, CalibrationHeader, EventsHeader };
                 var opened = new List<StreamWriter>(5);
                 var createdPaths = new List<string>(6);
@@ -106,6 +126,14 @@ namespace SpatialMAS.Logging
                     }
                     using (StreamWriter metadata = CreateNewWriter(paths[5], createdPaths))
                         metadata.Write(BuildMetadata(sessionId, startedUtc, safeTag, initialCalibration, paths));
+                    if (_recordHandJoints)
+                    {
+                        var joints = CreateNewWriter(paths[6], createdPaths);
+                        opened.Add(joints);
+                        joints.WriteLine(HandJointCsv.Header);
+                        joints.Flush();
+                        _jointWriter = new HandJointWriter(joints);
+                    }
                 }
                 catch
                 {
@@ -120,6 +148,7 @@ namespace SpatialMAS.Logging
                 _calibrationWriter = _writers[3]; _eventsWriter = _writers[4];
                 ActiveOscCsvPath = paths[0]; ActiveEmbodimentCsvPath = paths[1]; ActiveObjectCsvPath = paths[2];
                 ActiveCalibrationCsvPath = paths[3]; ActiveEventsCsvPath = paths[4]; ActiveMetadataPath = paths[5];
+                ActiveHandJointsCsvPath = _recordHandJoints ? paths[6] : null;
                 SessionId = sessionId;
                 OscRowsWritten = EmbodimentRowsWritten = ObjectRowsWritten = 0;
                 _nextSampleId = 0;
@@ -161,6 +190,9 @@ namespace SpatialMAS.Logging
                 {
                     _isRecording = false;
                     _sessionStopwatch.Stop();
+                    try { _jointWriter?.Dispose(); }
+                    catch (IOException e) { UnityEngine.Debug.LogError("[SpatialMAS] Incomplete hand recording: " + e); }
+                    _jointWriter = null;
                     foreach (StreamWriter writer in _writers)
                     {
                         try { writer.Dispose(); }
@@ -177,7 +209,21 @@ namespace SpatialMAS.Logging
             lock (_lock)
             {
                 if (!_isRecording) return;
+                _jointWriter?.Drain();
                 foreach (StreamWriter writer in _writers) writer.Flush();
+            }
+        }
+
+        // Also stamps streaming observations during a normal session on the same monotonic clock.
+        public void LogHandJoints(HandJointFrame frame)
+        {
+            lock (_lock)
+            {
+                if (!_isRecording) return;
+                frame.SessionId = SessionId;
+                frame.TimestampUtc = DateTime.UtcNow;
+                frame.ElapsedMs = _sessionStopwatch.Elapsed.TotalMilliseconds;
+                _jointWriter?.Append(frame);
             }
         }
 
@@ -298,6 +344,11 @@ namespace SpatialMAS.Logging
             JsonProperty(sb, "quaternionOrder", "xyzw");
             JsonProperty(sb, "timeUnits", "ElapsedMs=milliseconds; TimestampISO=UTC");
             JsonProperty(sb, "sampling", "frame-limited; use recorded timestamps and SampleId");
+            if (_recordHandJoints)
+            {
+                JsonProperty(sb, "handJointSchemaVersion", HandJointFrame.Version.ToString(CultureInfo.InvariantCulture), true);
+                JsonProperty(sb, "handJointSampling", "OpenXR IDs 0..25. Dynamic updates and gap markers. Independent SampleId shared with joint OSC. Align to world samples by SessionId and ElapsedMs.");
+            }
             JsonProperty(sb, "objectDimensions", "mesh bounds along object-local axes, multiplied by world transform scale, in meters");
             JsonProperty(sb, "calibrationSemantics", "reference pose only; moving reference never transforms saved world poses");
             JsonProperty(sb, "legacyOsc", "physical millimeters, wire axes X=right,Y=forward,Z=up");
@@ -378,7 +429,7 @@ namespace SpatialMAS.Logging
             {
                 if ((directory.Attributes & FileAttributes.ReparsePoint) != 0 ||
                     !IsSessionDirectoryName(directory.Name)) continue;
-                foreach (string name in SessionFiles)
+                foreach (string name in JointSessionFiles)
                 {
                     if (!includeMetadata && name.EndsWith(".json", StringComparison.Ordinal)) continue;
                     var file = new FileInfo(Path.Combine(directory.FullName, name));

@@ -254,6 +254,9 @@ namespace SpatialMAS.Tests.PlayMode
             var rigGo = NewObject("XR Origin");
             rigGo.SetActive(false);
             var origin = rigGo.AddComponent<XROrigin>();
+            // The synthetic hand and cube are placed at the same absolute height. A connected
+            // Device/Unbounded runtime can otherwise raise just the hand when XROrigin starts.
+            origin.CameraYOffset = 0f;
             var offset = new GameObject("Camera Offset");
             offset.transform.SetParent(rigGo.transform, false);
             origin.CameraFloorOffsetObject = offset;
@@ -293,7 +296,8 @@ namespace SpatialMAS.Tests.PlayMode
             Physics.SyncTransforms();
             yield return null;
             yield return null;
-            Assert.IsTrue(interactor.interactablesHovered.Contains(grab), "The generated caster must discover the trigger cube.");
+            Assert.IsTrue(interactor.interactablesHovered.Contains(grab),
+                $"The generated caster at {interactor.transform.position} must discover the trigger cube at {agent.transform.position}.");
 
             pinch.QueueManualState(true, 1f);
             yield return null;
@@ -352,7 +356,9 @@ namespace SpatialMAS.Tests.PlayMode
             var panel = hud.transform.Find("SpatialResearcherWorldCanvas");
             Assert.NotNull(panel.GetComponent<TrackedDeviceGraphicRaycaster>());
             Assert.NotNull(EventSystem.current.GetComponent<XRUIInputModule>());
-            Assert.IsNull(panel.GetComponentInChildren<Slider>(true), "World-scale controls must not return.");
+            var sliders = panel.GetComponentsInChildren<Slider>(true);
+            Assert.AreEqual(1, sliders.Length, "Only the replay timeline may use a slider. World scale stays fixed.");
+            Assert.AreSame(panel.Find("Session Content/Hand joints/Replay/Playback/Scrub"), sliders[0].transform);
             Assert.NotNull(FindWorldButton(panel, "Reference Show / Hide"));
             Assert.NotNull(FindWorldButton(panel, "Reference Lock / Unlock"));
             var setup = panel.Find("Setup Content");
