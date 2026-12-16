@@ -21,7 +21,6 @@ namespace SpatialMAS.UI
         private Button _sessionRecordButton, _replayButton;
         private Toggle _jointRecord, _jointStream, _jointPreview;
         private TextMeshProUGUI _handTitle, _handStatus, _jointHint, _leftQuality, _rightQuality;
-        private GameObject _handIndicator;
         private RawImage _palm, _recordMark, _streamMark;
         private readonly Texture2D[] _iconMasks = new Texture2D[3];
 
@@ -99,7 +98,6 @@ namespace SpatialMAS.UI
             Draw(_streamMark);
             GUI.color = previous;
         }
-        private TextMeshProUGUI _indicatorLabel;
         private bool _showReplay;
         private Button _previousLog, _nextLog, _loadLog, _refreshLogs;
         private TextMeshProUGUI _replayName, _replayStatus, _replayTime, _playLabel;
@@ -111,7 +109,6 @@ namespace SpatialMAS.UI
         private HandJointReplay Replay => _joints != null ? _joints.Replay : null;
         private bool ReplayActive => Replay?.Active == true;
         private bool ReplayReady => ReplayActive && !Replay.Loading && Replay.Count > 0;
-        private bool ShowHandStatus => _joints != null && (_joints.RecordEnabled || _joints.StreamEnabled);
         private string HandStatus
         {
             get
@@ -146,7 +143,6 @@ namespace SpatialMAS.UI
             SyncHandIcon(researcher);
             if (_joints != null && _joints.ResearcherVisible != researcher)
                 _joints.ResearcherVisible = researcher;
-            if (!researcher && _handIndicator != null) _handIndicator.SetActive(false);
         }
 
         // The two panels use the same session state. Even a load, seek or visibility change
@@ -177,7 +173,6 @@ namespace SpatialMAS.UI
                 Destroy(_gapTexture);
                 _gapTexture = null;
             }
-            UpdateHandIndicator();
         }
 
         private void SetJointRecord(bool value)
@@ -303,7 +298,6 @@ namespace SpatialMAS.UI
             _replayButton.GetComponentInChildren<TextMeshProUGUI>(true).text = _showReplay ? "Exit replay" : "Replay saved session";
             _handStatus.text = (_showReplay ? "Live inputs    " : "") + HandStatus;
             _handStatus.color = _joints.StreamEnabled && !_joints.HasDestination ? _panelPalette.pending : _panelPalette.accent;
-            if (_indicatorLabel != null) _indicatorLabel.text = "Hand joints    " + HandStatus;
             if (!_showReplay)
             {
                 _jointRecord.interactable = !_joints.IsRecording;
@@ -437,50 +431,8 @@ namespace SpatialMAS.UI
             if (selected != speed && selected >= 0) _pendingHandActions += () => Replay.Speed = ReplaySpeeds[selected];
         }
 
-        // No raycaster or colliders. Closing the panel must leave a quiet, visible
-        // indication of configured live outputs. Participant Mode hides this too.
-        private void UpdateHandIndicator()
-        {
-            bool visible = isActiveAndEnabled && ShowHandStatus && _panelLifecycle != null &&
-                _panelLifecycle.HeadsetActive && _panelLifecycle.ResearcherMode && !_panelLifecycle.Visible;
-            Camera head = visible ? Camera.main : null;
-            if (head == null)
-            {
-                if (_handIndicator != null) _handIndicator.SetActive(false);
-                return;
-            }
-            if (_handIndicator == null)
-            {
-                _handIndicator = new GameObject("Hand joint status", typeof(RectTransform), typeof(Canvas), typeof(Image));
-                var canvas = _handIndicator.GetComponent<Canvas>();
-                canvas.renderMode = RenderMode.WorldSpace;
-                var background = _handIndicator.GetComponent<Image>();
-                background.raycastTarget = false;
-                background.material = Resources.Load<Material>("Mat_SpatialMAS_WorldUI");
-                background.color = new Color32(17, 22, 18, 218);
-                background.rectTransform.sizeDelta = new Vector2(476, 38);
-                _indicatorLabel = CreateWorldText(_handIndicator.transform, "", 17);
-                _indicatorLabel.rectTransform.sizeDelta = new Vector2(462, 36);
-                _indicatorLabel.text = "Hand joints    " + HandStatus;
-            }
-            var indicator = _handIndicator.transform;
-            if (indicator.parent != head.transform)
-            {
-                indicator.SetParent(head.transform, false);
-                indicator.localScale = Vector3.one * .001f;
-                indicator.SetLocalPositionAndRotation(new Vector3(0f, -.42f, 1.1f), Quaternion.identity);
-            }
-            _handIndicator.SetActive(true);
-        }
-
-        private void OnDisable()
-        {
-            if (_handIndicator != null) _handIndicator.SetActive(false);
-        }
-
         private void OnDestroy()
         {
-            if (_handIndicator != null) Destroy(_handIndicator);
             foreach (var mask in _iconMasks) if (mask != null) Destroy(mask);
             if (_gapTexture != null) Destroy(_gapTexture);
         }

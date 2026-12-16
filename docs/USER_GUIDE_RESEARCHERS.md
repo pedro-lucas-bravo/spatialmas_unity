@@ -72,7 +72,7 @@ Use this guide to prepare an activity, collect participant data and check the fi
 SpatialMAS Companion is optional. You can still complete the entire session with the controls in SpatialMAS.
 
 1. **Connect before the trial.** Open SpatialMAS on the headset or computer. In Companion, choose the same computer for desktop or Quest Link, or enter the standalone Quest's address on the trusted lab network. Wait for the panel and Participant Mode indicators to show current values. If they remain unavailable, use the local controls. Older builds may support recording commands without supporting the remote panel.
-2. **Choose what the participant sees.** Hide the panel to move it out of the way. The hand launcher and any active researcher status indicators can remain visible. Use **Participant Mode** when you want to hide the researcher interface as well. The scenario, recording and live data stream continue. Check the reported mode before beginning the task.
+2. **Choose what the participant sees.** Hiding the panel also hides its status indicators. The hand launcher remains available and the skeleton stays visible if enabled. Use **Participant Mode** to hide those as well. The scenario, recording and live data stream continue. Check the reported mode before beginning the task.
 3. **Restore access.** To bring back an ordinary hidden panel, show it from Companion. If **Participant Mode** is active, turn it off explicitly. The panel reopens. If you lose the connection, use **F8** on the computer running SpatialMAS or hold **X and Y** together on the paired left Touch controller for about two seconds and release both.
 
 The controls reflect changes made on either device. If a request stays pending or the headset changes first, check the latest state before trying again. Keep the app awake and avoid starting another OSC receiver during a trial. A second program can take over the single feedback destination. After that program stops, reconnect Companion and verify the panel and recorder states separately.
@@ -89,7 +89,7 @@ Open **Researcher Panel → Session → Hand joints** on Quest or desktop. The n
 | **Stream OSC** | Sends live joint data to the registered OSC receiver. You can switch it on or off during a recording or run it alone. Stopping a recording leaves the stream running. |
 | **Show skeleton** | Lets you preview tracking on its own or hide the overlay while collecting data. It normally comes on for the researcher when either output is selected. |
 
-**Record** and **Stream OSC** start off. The settings carry across scenario switches. Check them before each trial. **Close** in XR and **H** on desktop leave a small REC/OSC status visible when either output is selected. Use **Participant Mode** to hide researcher visuals while collection continues.
+**Record** and **Stream OSC** start off. The settings carry across scenario switches. Check them before each trial. **Close** in XR and **H** on desktop hide the panel and its hand icon. Recording and streaming continue. Reopen the panel to check their status.
 
 Look beside the **OSC IN / OUT** lights on any researcher tab. A red hand with a dot means the session is recording joints. A cyan hand with waves means joint streaming has a destination. A cyan hand with waves and a red dot means both. Colours follow the skeleton settings. The icon stays hidden for preview alone, an armed recorder, or a stream waiting for a destination unless the other output is active. It indicates output mode only. Check **Session** for tracking gaps and check your OSC receiver for delivery.
 

@@ -260,34 +260,40 @@ namespace SpatialMAS.Tests.PlayMode
         }
 
         [Test]
-        public void HandJointIndicator_CloseKeepsLiveStatusAndParticipantModeHidesWithoutChangingOutputs()
+        public void HandJointStatus_CloseHidesIconWithoutAddingCameraUIOrInterruptingOutputs()
         {
             var joints = BindJointControls();
             var lifecycle = _hud.GetComponent<XRResearcherPanelLifecycle>();
             _hud.enabled = true;
+            lifecycle.SetHeadsetActive(true);
+            var icon = Panel.Find("Hand output").GetComponent<RawImage>();
+            var cameraCanvases = Camera.main.GetComponentsInChildren<Canvas>(true);
             joints.StreamEnabled = true;
+            joints.HasDestination = true;
             joints.RecordEnabled = true;
             _bus.SetRecordingState(true);
-            lifecycle.Hide();
             ProcessControls();
-            var badge = Camera.main.transform.Find("Hand joint status");
-            Assert.IsTrue(badge != null && badge.gameObject.activeInHierarchy);
-            Assert.IsNull(badge.GetComponent<GraphicRaycaster>());
-            foreach (var graphic in badge.GetComponentsInChildren<Graphic>())
-                Assert.IsFalse(graphic.raycastTarget);
+            Assert.IsTrue(icon.isActiveAndEnabled);
+            Panel.Find("Close").GetComponent<Button>().onClick.Invoke();
+            ProcessControls();
+            Assert.IsFalse(icon.isActiveAndEnabled);
+            CollectionAssert.AreEquivalent(cameraCanvases, Camera.main.GetComponentsInChildren<Canvas>(true));
+            Assert.IsTrue(joints.Streaming && joints.RecordingJoints);
             Assert.IsTrue(joints.ResearcherVisible);
+            lifecycle.Show();
+            ProcessControls();
+            Assert.IsTrue(icon.isActiveAndEnabled);
             lifecycle.ResearcherMode = false;
-            Assert.IsFalse(badge.gameObject.activeSelf || joints.ResearcherVisible);
-            Assert.IsTrue(joints.StreamEnabled && joints.RecordingJoints);
+            Assert.IsFalse(icon.isActiveAndEnabled || joints.ResearcherVisible);
+            Assert.IsTrue(joints.Streaming && joints.RecordingJoints);
             lifecycle.RecoverResearcherAccess();
             ProcessControls();
             Assert.IsTrue(joints.ResearcherVisible);
-            Assert.IsFalse(badge.gameObject.activeSelf);
+            Assert.IsTrue(icon.isActiveAndEnabled);
             _bus.SetRecordingState(false);
             joints.StreamEnabled = joints.RecordEnabled = false;
-            lifecycle.Hide();
             ProcessControls();
-            Assert.IsFalse(badge.gameObject.activeSelf);
+            Assert.IsFalse(icon.isActiveAndEnabled);
         }
 
         [UnityTest]

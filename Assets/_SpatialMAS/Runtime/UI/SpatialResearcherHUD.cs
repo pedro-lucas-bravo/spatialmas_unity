@@ -1149,7 +1149,6 @@ namespace SpatialMAS.UI
                 {
                     _showScreenOverlayOnDesktop = true;
                 }
-                if (ShowHandStatus) GUI.Box(new Rect(14f, 46f, 450f, 28f), "Hand joints    " + HandStatus);
                 return;
             }
 
