@@ -16,76 +16,146 @@ namespace SpatialMAS.Tests.PlayMode
 {
     public class EndToEndOscLoopbackTests
     {
-        [Test]
-        public void ResearcherControls_RequireReplyOwnerAndRejectDelayedCommandsAfterRecovery()
+        private sealed class ResearcherLoopback : System.IDisposable
         {
-            using var server = new OscUdpServer();
-            Assert.IsTrue(server.StartServer(0));
-            using var owner = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
-            using var other = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
-            owner.Client.ReceiveTimeout = 2000;
-            var bus = new SimulationCommandBus();
-            var mapper = new SpatialCoordinateMapper();
-            using var client = new OscUdpClient();
-            using var router = new OscProtocolRouter(bus, mapper, server, client);
-            var go = new GameObject("Researcher OSC test");
-            var hud = go.AddComponent<TestWorldPanelHud>();
-            void Send(UdpClient sender, string address, params object[] args)
+            private readonly OscUdpServer _server = new OscUdpServer();
+            private readonly OscUdpClient _client = new OscUdpClient();
+            private readonly UdpClient _owner = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
+            private readonly GameObject _root = new GameObject("Researcher OSC test");
+            public readonly SimulationCommandBus Bus = new SimulationCommandBus();
+            public readonly OscProtocolRouter Router;
+            public readonly TestWorldPanelHud Hud;
+            public readonly ScenarioManager Scenarios;
+
+            public ResearcherLoopback()
             {
-                long before = server.TotalMessagesReceived;
-                var bytes = OscPacketCodec.EncodeMessage(new OscMessage(address, args));
-                sender.Send(bytes, bytes.Length, new IPEndPoint(IPAddress.Loopback, server.ListenPort));
-                Assert.IsTrue(System.Threading.SpinWait.SpinUntil(() => server.TotalMessagesReceived > before, 2000));
-                router.ProcessIncomingMessages();
+                var mapper = new SpatialCoordinateMapper();
+                Router = new OscProtocolRouter(Bus, mapper, _server, _client);
+                Scenarios = _root.AddComponent<ScenarioManager>();
+                Scenarios.Initialize(Bus, Vector3.zero, null, null);
+                var panel = new GameObject("Panel");
+                panel.transform.SetParent(_root.transform);
+                Hud = panel.AddComponent<TestWorldPanelHud>();
+                Hud.Initialize(Bus, mapper, Scenarios, null, null, null, _server, _client, null, null);
+                Router.BindResearcher(Hud);
             }
-            OscMessage Receive(string address)
+
+            public OscMessage Connect()
+            {
+                Assert.IsTrue(_server.StartServer(0));
+                _owner.Client.ReceiveTimeout = 2000;
+                Send("/connect", "127.0.0.1", ((IPEndPoint)_owner.Client.LocalEndPoint).Port);
+                Receive("/test/alive/");
+                Send("/researcher/get");
+                return Receive("/researcher/state");
+            }
+
+            public void Send(string address, params object[] args) => SendFrom(_owner, address, args);
+
+            public void SendFrom(UdpClient sender, string address, params object[] args)
+            {
+                long before = _server.TotalMessagesReceived;
+                var bytes = OscPacketCodec.EncodeMessage(new OscMessage(address, args));
+                sender.Send(bytes, bytes.Length, new IPEndPoint(IPAddress.Loopback, _server.ListenPort));
+                Assert.IsTrue(System.Threading.SpinWait.SpinUntil(() => _server.TotalMessagesReceived > before, 2000));
+                Router.ProcessIncomingMessages();
+            }
+
+            public OscMessage Receive(string address)
             {
                 IPEndPoint sender = null;
-                var bytes = owner.Receive(ref sender);
+                var bytes = _owner.Receive(ref sender);
                 var messages = new List<OscMessage>();
                 OscPacketCodec.DecodePacket(bytes, 0, bytes.Length, messages);
                 Assert.AreEqual(address, messages[0].Address);
                 return messages[0];
             }
-            try
+
+            public void Dispose()
             {
-                hud.Initialize(bus, mapper, null, null, null, null, server, client, null, null);
-                router.BindResearcher(hud);
-                Send(owner, "/connect", "127.0.0.1", ((IPEndPoint)owner.Client.LocalEndPoint).Port);
-                Receive("/test/alive/");
-                Send(owner, "/researcher/get");
-                var initial = Receive("/researcher/state");
-                Assert.AreEqual(18, initial.ArgCount);
-                Assert.AreEqual("", initial.Arguments[17]);
-                Assert.AreEqual(1, initial.GetInt(0));
-                int revision = initial.GetInt(1);
-                Send(other, "/researcher/set", "participant", 1, revision);
-                Assert.IsFalse(hud.ReadResearcherView().Participant);
-                Send(owner, "/researcher/set", "participant", 1, revision);
-                var hidden = Receive("/researcher/state");
-                Assert.AreEqual(0, hidden.GetInt(3));
-                Assert.AreEqual(1, hidden.GetInt(4));
-                Assert.AreEqual("participant", hidden.Arguments[17]);
-                Assert.Greater(hidden.GetInt(1), revision);
-                Send(owner, "/researcher/get");
-                Assert.AreEqual("participant", Receive("/researcher/state").Arguments[17]);
-                hud.GetComponent<SpatialMAS.UI.XRResearcherPanelLifecycle>().RecoverResearcherAccess();
-                router.ProcessIncomingMessages();
-                var recovered = Receive("/researcher/state");
-                Assert.AreEqual("", recovered.Arguments[17]);
-                Assert.AreEqual(0, recovered.GetInt(4));
-                Send(owner, "/researcher/set", "participant", 1, revision);
-                Assert.AreEqual("/researcher/set", Receive("/error").Arguments[0]);
-                Assert.AreEqual(recovered.GetInt(1), Receive("/researcher/state").GetInt(1));
-                Assert.IsFalse(hud.ReadResearcherView().Participant);
-                Send(owner, "/researcher/set", "panel", 0f, recovered.GetInt(1));
-                Receive("/error");
-                Assert.AreEqual(recovered.GetInt(1), Receive("/researcher/state").GetInt(1));
-                Send(other, "/connect", "127.0.0.1", ((IPEndPoint)other.Client.LocalEndPoint).Port);
-                Send(owner, "/researcher/set", "participant", 1, recovered.GetInt(1));
-                Assert.IsFalse(hud.ReadResearcherView().Participant);
+                Router.Dispose();
+                _client.Dispose();
+                _owner.Dispose();
+                _server.Dispose();
+                Object.DestroyImmediate(_root);
             }
-            finally { Object.DestroyImmediate(go); }
+        }
+
+        [Test]
+        public void ResearcherControls_RequireReplyOwnerAndRejectDelayedCommandsAfterRecovery()
+        {
+            using var link = new ResearcherLoopback();
+            using var other = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
+            var initial = link.Connect();
+            Assert.AreEqual(18, initial.ArgCount);
+            Assert.AreEqual("", initial.Arguments[17]);
+            Assert.AreEqual(1, initial.GetInt(0));
+            int revision = initial.GetInt(1);
+            link.SendFrom(other, "/researcher/set", "participant", 1, revision);
+            Assert.IsFalse(link.Hud.ReadResearcherView().Participant);
+            link.Send("/researcher/set", "participant", 1, revision);
+            var hidden = link.Receive("/researcher/state");
+            Assert.AreEqual(0, hidden.GetInt(3));
+            Assert.AreEqual(1, hidden.GetInt(4));
+            Assert.AreEqual("participant", hidden.Arguments[17]);
+            Assert.Greater(hidden.GetInt(1), revision);
+            link.Send("/researcher/get");
+            Assert.AreEqual("participant", link.Receive("/researcher/state").Arguments[17]);
+            link.Hud.GetComponent<SpatialMAS.UI.XRResearcherPanelLifecycle>().RecoverResearcherAccess();
+            link.Router.ProcessIncomingMessages();
+            var recovered = link.Receive("/researcher/state");
+            Assert.AreEqual("", recovered.Arguments[17]);
+            Assert.AreEqual(0, recovered.GetInt(4));
+            link.Send("/researcher/set", "participant", 1, revision);
+            Assert.AreEqual("/researcher/set", link.Receive("/error").Arguments[0]);
+            Assert.AreEqual(recovered.GetInt(1), link.Receive("/researcher/state").GetInt(1));
+            Assert.IsFalse(link.Hud.ReadResearcherView().Participant);
+            link.Send("/researcher/set", "panel", 0f, recovered.GetInt(1));
+            link.Receive("/error");
+            Assert.AreEqual(recovered.GetInt(1), link.Receive("/researcher/state").GetInt(1));
+            link.SendFrom(other, "/connect", "127.0.0.1", ((IPEndPoint)other.Client.LocalEndPoint).Port);
+            link.Send("/researcher/set", "participant", 1, recovered.GetInt(1));
+            Assert.IsFalse(link.Hud.ReadResearcherView().Participant);
+        }
+
+        [Test]
+        public void ResearcherPause_ReportsLocalChangesAndSuspendsAndRestartsCrowdMotion()
+        {
+            using var link = new ResearcherLoopback();
+            var startup = link.Connect();
+            Assert.AreEqual(0, startup.GetInt(11), "Unity starts in External OSC.");
+            link.Scenarios.TogglePause();
+            link.Router.ProcessIncomingMessages();
+            var local = link.Receive("/researcher/state");
+            Assert.AreEqual(1, local.GetInt(7));
+            link.Send("/researcher/set", "paused", 0, local.GetInt(1));
+            Assert.AreEqual(0, link.Receive("/researcher/state").GetInt(7));
+
+            link.Send("/scenario/load", 1);
+            var crowd = link.Receive("/researcher/state");
+            Assert.AreEqual(1, crowd.GetInt(11));
+            int movements = 0;
+            bool? muted = null;
+            link.Bus.OnSetAgentPositionUnity += (_, __) => movements++;
+            link.Bus.OnSetAgentMute += (id, value) => { if (id == -1) muted = value; };
+            link.Scenarios.SendMessage("Update");
+            Assert.Greater(movements, 0);
+            movements = 0;
+
+            link.Send("/researcher/set", "paused", 1, crowd.GetInt(1));
+            var paused = link.Receive("/researcher/state");
+            Assert.AreEqual(1, paused.GetInt(7));
+            Assert.AreEqual("paused", paused.Arguments[17]);
+            Assert.AreEqual(true, muted);
+            link.Scenarios.SendMessage("Update");
+            Assert.AreEqual(0, movements);
+
+            link.Send("/researcher/set", "paused", 0, paused.GetInt(1));
+            var resumed = link.Receive("/researcher/state");
+            Assert.AreEqual(0, resumed.GetInt(7));
+            Assert.AreEqual(false, muted);
+            link.Scenarios.SendMessage("Update");
+            Assert.Greater(movements, 0);
         }
 
         [UnityTest]
