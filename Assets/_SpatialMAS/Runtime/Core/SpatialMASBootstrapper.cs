@@ -209,6 +209,7 @@ namespace SpatialMAS.Core
                 DesktopRig,
                 CalibrationReference);
             ResearcherHud.BindHandJoints(HandJoints);
+            OscRouter.BindResearcher(ResearcherHud);
         }
 
         private void Update()

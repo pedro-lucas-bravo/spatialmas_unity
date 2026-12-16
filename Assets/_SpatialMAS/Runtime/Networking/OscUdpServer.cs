@@ -47,6 +47,7 @@ namespace SpatialMAS.Networking
                 }
                 catch { }
                 _socket.Bind(new IPEndPoint(IPAddress.Any, _listenPort));
+                _listenPort = ((IPEndPoint)_socket.LocalEndPoint).Port;
 
                 _cts = new CancellationTokenSource();
                 _isRunning = true;
@@ -79,7 +80,7 @@ namespace SpatialMAS.Networking
                         OscPacketCodec.DecodePacket(buffer, 0, bytesRead, decodedBatch);
                         for (int i = 0; i < decodedBatch.Count; i++)
                         {
-                            _incomingQueue.Enqueue(decodedBatch[i]);
+                            _incomingQueue.Enqueue(new OscMessage(decodedBatch[i], (IPEndPoint)remoteEp));
                             Interlocked.Increment(ref _totalMessagesReceived);
                         }
                     }

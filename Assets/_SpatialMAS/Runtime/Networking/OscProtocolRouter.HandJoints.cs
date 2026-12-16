@@ -17,6 +17,7 @@ namespace SpatialMAS.Networking
             if (_client.RemoteIp != previous || previousPort != port)
             {
                 _requestedJointState = false;
+                _researcherSubscribed = false;
                 _registered = false;
             }
             // An empty legacy alive ping must not register the default localhost receiver.

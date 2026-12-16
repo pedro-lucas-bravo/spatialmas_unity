@@ -25,7 +25,7 @@ Use this guide to prepare an activity, collect participant data and check the fi
 
     **Exit.** On a standalone Quest, hold **X** and **Y** together on the paired **left Touch controller** for about two seconds, then release both. The **Researcher Panel** reappears.
 
-    **Using an external controller?** In the current app, entering and exiting **Participant Mode** requires local input. While the panel is hidden, a connected OSC program can still control the trial and send `/recorder/start` or `/recorder/stop` (no arguments). See the [OSC connection guide](connect.html#connection) and [OSC API reference](osc-api.html).
+    **From the laptop.** With a compatible build, use [SpatialMAS Companion](#control-the-researcher-panel-from-a-computer) to enter or leave **Participant Mode**. Turning it off restores the panel. You can start and stop recording while the participant remains immersed. Keep the paired left controller available for recovery.
 
     </details>
 
@@ -38,7 +38,7 @@ Use this guide to prepare an activity, collect participant data and check the fi
 
 1. **Start a fresh recording.** In **Researcher Panel → Session**, stop any test recording, then select **Start recording**. Check that the panel reports that recording is active.
 2. **Help the participant put on the headset.** Give the participant the task instructions. If you want to hide the researcher controls, select **Participant Mode** before passing them the headset. The scene and data collection continue while the panel and hand launcher are hidden. Help the participant put on and adjust the headset, then check that they can see the scene before asking them to begin.
-3. **Finish the session.** If you used **Participant Mode**, hold **X and Y together on the paired left Touch controller** for about two seconds, then release both. Open **Session** and select **Stop recording**. The panel shows the last session ID.
+3. **Finish the session.** In Companion, stop recording and check that SpatialMAS confirms it has stopped. To finish in the headset instead, leave **Participant Mode** from Companion or hold **X and Y together on the paired left Touch controller** for about two seconds, then release both. Open **Session** and select **Stop recording**. The panel shows the last session ID.
 4. **Download the data.** Keep the app open and the headset awake. On the computer, enter the full **Log download address** shown under **Researcher Panel → Session** in the browser’s address bar, including the number after the colon. It may look like `http://192.168.1.40:8080/`. Use the address shown in your app. Select **Download session ZIP** beside the session’s start time (UTC). [Check the files](#keep-the-complete-recording) before starting the next participant.
 
 :::
@@ -60,12 +60,24 @@ Use this guide to prepare an activity, collect participant data and check the fi
 
 1. **Start a fresh recording.** If the panel shows **Stop CSV [L]**, click it to finish the previous recording. Click **Start CSV [L]** and check that the button changes to **Stop CSV [L]**. Each start creates a new session.
 2. **Set the participant up at the computer.** Seat the participant at the computer with the mouse and keyboard and give them the task instructions. Press **H** to hide the panel or select **Session → Participant Mode** to hide the researcher controls, [hand joint display](#hand-joints) and status together. Data collection continues. Check that the participant can see the scene before asking them to begin.
-3. **Finish the session.** Press **F8** to leave **Participant Mode**, or **H** to restore a hidden panel. Click **Stop CSV [L]**. Leave the app open.
+3. **Finish the session.** Use [Companion](#control-the-researcher-panel-from-a-computer) to stop recording, or use the desktop panel. Press **F8** to leave **Participant Mode**, or **H** to restore a hidden panel. Click **Stop CSV [L]** if recording is still active. Leave the app open.
 4. **Download the data.** On the same computer, enter the full address beside **Wi-Fi CSV Logs** in your browser’s address bar. It may look like `http://192.168.1.20:8080/`. Use the address shown in your app. Select **Download session ZIP** beside the session’s start time (UTC). [Check the files](#keep-the-complete-recording) before the next participant.
 
 :::
 
 ::::
+
+## Control the Researcher Panel from a computer {#control-the-researcher-panel-from-a-computer}
+
+SpatialMAS Companion is optional. You can still complete the entire session with the controls in SpatialMAS.
+
+1. **Connect before the trial.** Open SpatialMAS on the headset or computer. In Companion, choose the same computer for desktop or Quest Link, or enter the standalone Quest's address on the trusted lab network. Wait for the panel and Participant Mode indicators to show current values. If they remain unavailable, use the local controls. Older builds may support recording commands without supporting the remote panel.
+2. **Choose what the participant sees.** Hide the panel to move it out of the way. The hand launcher and any active researcher status indicators can remain visible. Use **Participant Mode** when you want to hide the researcher interface as well. The scenario, recording and live data stream continue. Check the reported mode before beginning the task.
+3. **Restore access.** To bring back an ordinary hidden panel, show it from Companion. If **Participant Mode** is active, turn it off explicitly. The panel reopens. If you lose the connection, use **F8** on the computer running SpatialMAS or hold **X and Y** together on the paired left Touch controller for about two seconds and release both.
+
+The controls reflect changes made on either device. If a request stays pending or the headset changes first, check the latest state before trying again. Keep the app awake and avoid starting another OSC receiver during a trial. A second program can take over the single feedback destination. After that program stops, reconnect Companion and verify the panel and recorder states separately.
+
+**For additional trial controls**, use the supported Run, Setup and Session actions in Companion. For example, you can pause the simulation, change the active panel tab or select the next scenario's placement. Check the next layout and centre before resetting. Finish recording before using the remote reset or clear actions.
 
 ## Preview, record and replay hand joints {#hand-joints}
 

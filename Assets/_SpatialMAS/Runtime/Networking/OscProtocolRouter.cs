@@ -57,6 +57,7 @@ namespace SpatialMAS.Networking
             {
                 DispatchMessage(_drainBuffer[i]);
             }
+            PublishResearcherChanges();
         }
 
         public void DispatchMessage(OscMessage msg)
@@ -66,6 +67,12 @@ namespace SpatialMAS.Networking
 
             // Log incoming OSC message for CSV recorder
             _bus.LogOscTraffic("IN", addr, msg.FormatArgumentsCsv());
+
+            if (addr == "/researcher/get" || addr == "/researcher/set")
+            {
+                HandleResearcher(msg);
+                return;
+            }
 
             // Prefix is a per-message axis adapter, never persistent scene state.
             bool worldAxes = addr.StartsWith("/world/", StringComparison.Ordinal);
@@ -1036,6 +1043,7 @@ namespace SpatialMAS.Networking
         public void Dispose()
         {
             BindHandJoints(null);
+            BindResearcher(null);
             _bus.OnAgentMovedByUserUnity -= HandleAgentMovedByUser;
             _bus.OnBoundaryMovedByUser -= HandleBoundaryMovedByUser;
             _bus.OnAgentTouchEvent -= HandleAgentTouch;

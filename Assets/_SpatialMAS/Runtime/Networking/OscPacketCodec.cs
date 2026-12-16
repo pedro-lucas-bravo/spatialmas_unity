@@ -12,11 +12,21 @@ namespace SpatialMAS.Networking
     {
         public readonly string Address;
         public readonly object[] Arguments;
+        // Transport metadata only. Never encoded into OSC arguments.
+        internal readonly System.Net.IPEndPoint Sender;
 
         public OscMessage(string address, params object[] arguments)
         {
             Address = address ?? string.Empty;
             Arguments = arguments ?? Array.Empty<object>();
+            Sender = null;
+        }
+
+        internal OscMessage(OscMessage decoded, System.Net.IPEndPoint sender)
+        {
+            Address = decoded.Address;
+            Arguments = decoded.Arguments;
+            Sender = sender;
         }
 
         public int ArgCount => Arguments != null ? Arguments.Length : 0;

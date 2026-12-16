@@ -128,6 +128,34 @@ The `/world` aliases retain the endpoint signatures in Section 2.1, with physica
 | `/scenario/param` | `(string name, float value)` | Updates a parameter of the active scenario. See [parameter names, ranges, and examples](SCENARIOS_AND_AUDIO.md#control-built-in-scenarios-over-osc). |
 | `/logging/state` | `(int recording)` | `1` = Starts a new CSV recording session; `0` = Flushes and stops recording. |
 
+### 2.4 Researcher Panel and Participant Mode (v1)
+
+Use this optional interface to operate the panel in Unity from a controller such as SpatialMAS Companion. It works independently of joint streaming and recording. Unity keeps the authoritative state, including changes made locally.
+
+1. Bind a UDP socket to the computer's reply address and port. Use **that same socket** to send `/connect` with this IPv4 address and port. Check for the matching `/test/alive/` reply.
+2. Send `/researcher/get` without arguments. This requests a snapshot and opts the active destination into `/researcher/state` updates. A successful connection alone does not establish support for this feature. Wait for a version 1 snapshot before enabling controls.
+3. Send `/researcher/set` with `(string key, int value, int expectedRevision)`. Copy the revision from the latest snapshot. Keep the request pending until Unity reports its state. If the reply is missing, request a fresh snapshot. Never repeat a change automatically.
+
+For both requests, Unity checks that the packet's source IP **and source port** match the single explicitly registered feedback destination. It ignores nonmatching requests without sending a reply. A separate ephemeral sender on the same computer will fail this check. Changing the destination cancels the subscription. After a handover, register again and request fresh state. Endpoint matching does not authenticate a person or protect network traffic. Use loopback or a trusted lab network.
+
+| Key | Integer value | Effect |
+| :--- | :--- | :--- |
+| `panel` | `0` hide, `1` show | Changes panel visibility. Showing the panel cannot end Participant Mode. |
+| `participant` | `1` enter, `0` exit | Hides researcher controls or restores researcher access with the panel visible. Recording and streaming have separate controls. |
+| `tab` | `0` Run, `1` Setup, `2` Session | Selects the panel tab in Unity. |
+| `pinned` | `0` follow, `1` pin | Sets the headset panel's placement behaviour. |
+| `paused` | `0` resume, `1` pause | Controls the simulation. Use the recorder endpoints to control recording. |
+| `agentIds`, `skeleton`, `diagnostics` | `0` off, `1` on | Sets the corresponding display preference. Skeleton visibility does not arm joint recording or enable streaming. Close hand replay before showing diagnostics. |
+| `mode` | `0` MR, `1` VR | Selects the XR presentation mode. |
+| `recall` | `1` | Brings the panel back into view. Exit Participant Mode first. |
+| `reset`, `clear` | `1` | Resets the current scenario or clears the scene. Unity rejects these researcher actions during recording. |
+| `centerAhead` | `1` | Places the **next** scenario's spawn centre ahead of the user. |
+| `referenceAhead`, `referenceReset` | `1` | Places the calibration reference ahead or resets its pose. Unlock the reference first. Check `/calibration/state` for the pose. |
+
+After subscription, an invalid or stale `/researcher/set` from the registered endpoint returns `/error` and the current snapshot. Reconcile with Unity before asking the operator whether to make another change. Every accepted action advances the researcher revision, even if the visible flags stay the same. A duplicate packet carrying the previous revision cannot repeat the action. The calibration revision is separate.
+
+For example, after receiving revision `7`, send `/researcher/set "participant" 1 7`. Confirm that a newer snapshot reports `participant=1` and `panel=0`. To restore access, send the key `"participant"` with value `0` and the **latest** revision. The paired left controller's X+Y recovery gesture and the local F8 key still work without a network connection.
+
 ---
 
 ## 3. Outgoing OSC Endpoints (SpatialMAS $\to$ External Controller)
@@ -146,7 +174,23 @@ The `/world` aliases retain the endpoint signatures in Section 2.1, with physica
 | `/xr/user/pose` | `(x_mm,y_mm,z_mm,qx,qy,qz,qw)` | Targets 25 Hz: head position in physical Unity XYZ mm and Unity-world quaternion in the same basis. Earlier snapshots used a different position frame; update receivers accordingly. |
 | `/xr/hands/pose` | `(int hand,x_mm,y_mm,z_mm,int isPinching)` | Targets 25 Hz: Left (`0`) or Right (`1`) hand position in physical Unity XYZ mm. This OSC payload does not include hand rotation or tracking validity; consult the CSV tracking-validity fields before analysing saved hand poses. |
 | `/calibration/state` | `(string calibrationId,int revision,x_mm,y_mm,z_mm,qx,qy,qz,qw,int visible,int locked)` | Current reference state on `/calibration/get` or reference state changes. Physical Unity XYZ mm and Unity quaternion; revision also changes for visibility/lock updates. |
-| `/error` | `(string incomingAddress,string message)` | Reports removed global transform operations, invalid canonical quaternion/size, or invalid calibration/layout requests. |
+| `/researcher/state` | 14 integers, 3 floats and a string, in the order below | Sent on `/researcher/get`, in response to panel requests and when the subscribed panel state changes. |
+| `/error` | `(string incomingAddress,string message)` | Reports rejected operations, including invalid or stale researcher changes from the registered endpoint. |
+
+#### Researcher snapshot field order
+
+| Zero-based indices | OSC types | Fields |
+| :--- | :--- | :--- |
+| 0–2 | `iii` | `version` (1), `revision`, `headset` (1 for an active headset, 0 for desktop) |
+| 3–6 | `iiii` | `panel`, `participant`, `tab`, `pinned` |
+| 7–10 | `iiii` | `paused`, `agentIds`, `skeleton`, `diagnostics` |
+| 11–13 | `iii` | Active `scenario` ID, XR `mode`, next `layout` (0 Compact, 1 Room Scale) |
+| 14–16 | `fff` | Next spawn `centerX_mm`, `centerY_mm`, `centerZ_mm` in physical Unity XYZ millimetres |
+| 17 | `s` | `applied`, the accepted control key that produced this revision. Empty on initial subscription and local changes. |
+
+For one-shot actions such as `clear`, require the requested key in `applied` at the immediately following revision. A repeated get preserves the receipt until the state changes again. Clearing removes the scene objects and leaves the scenario ID selected.
+
+Flags use 0 or 1. See Section 2.4 for tab and mode values. The skeleton and diagnostics flags report preferences even when Participant Mode suppresses the displays. The layout and centre describe the next load or reset. Existing object positions and per-scenario parameters cannot be inferred from these fields. Read recorder activity and hand output settings from `/xr/hands/joints/state`.
 
 ---
 

@@ -478,11 +478,7 @@ namespace SpatialMAS.UI
             if (_confirmationText != null) _confirmationText.text = ConfirmationMessage();
             SetClearConfirmation(true);
             if (IsHeadsetActive && source == "desktop_shortcut") _panelLifecycle?.Recall();
-            if (!IsHeadsetActive)
-            {
-                _showScreenOverlayOnDesktop = true;
-                if (_desktopRig?.IsFpsCursorLocked == true) _desktopRig.SetFpsCursorLock(false);
-            }
+            if (!IsHeadsetActive) RevealDesktopPanel();
         }
 
         private void ConfirmWorldAction()
@@ -545,6 +541,8 @@ namespace SpatialMAS.UI
             TryApplyPanelSettings();
             _panelLifecycle.Hidden -= CancelPendingPanelActions;
             _panelLifecycle.Hidden += CancelPendingPanelActions;
+            _panelLifecycle.VisibilityChanged -= OnPanelVisibilityChanged;
+            _panelLifecycle.VisibilityChanged += OnPanelVisibilityChanged;
             var launcher = GetComponent<XRBraceletLauncher>();
             if (launcher == null) launcher = gameObject.AddComponent<XRBraceletLauncher>();
             launcher.Initialize(_panelLifecycle);
@@ -811,7 +809,12 @@ namespace SpatialMAS.UI
         private void TogglePanelFollow()
         {
             if (_panelFollow == null || !TryGetWorldHeadPose(out Pose head)) return;
-            _panelFollow.SetPinned(!_panelFollow.Pinned, head);
+            SetPanelPinned(!_panelFollow.Pinned, head);
+        }
+
+        private void SetPanelPinned(bool pinned, Pose head)
+        {
+            _panelFollow.SetPinned(pinned, head);
             if (_followButton != null) _followButton.GetComponentInChildren<TextMeshProUGUI>().text = _panelFollow.Pinned ? "Follow user" : "Pin in room";
         }
 
@@ -872,7 +875,12 @@ namespace SpatialMAS.UI
         {
             if (Camera.main == null) return new Vector3(0f, 1.2f, 0.8f);
             Transform head = Camera.main.transform;
-            Vector3 forward = Vector3.ProjectOnPlane(head.forward, Vector3.up).normalized;
+            return PointAheadOf(new Pose(head.position, head.rotation));
+        }
+
+        private static Vector3 PointAheadOf(Pose head)
+        {
+            Vector3 forward = Vector3.ProjectOnPlane(head.rotation * Vector3.forward, Vector3.up).normalized;
             return head.position + forward * 0.8f - Vector3.up * 0.3f;
         }
 
@@ -1109,11 +1117,13 @@ namespace SpatialMAS.UI
             string sessionLabel = string.IsNullOrEmpty(session) ? "No recording session" :
                 $"{(recording ? "Current" : "Last")} session · {session}";
             _sessionStatus.text = $"{sessionLabel}\nLog download address\n{_wifiServer?.DashboardUrl ?? "Unavailable"}";
-            if (_diagnostics.activeInHierarchy)
-            {
-                string osc = _oscServer == null ? "OSC unavailable" : $"OSC UDP {_oscServer.ListenPort} · {_oscServer.TotalMessagesReceived} received · {_oscClient?.TotalMessagesSent ?? 0} sent";
-                _diagnosticsStatus.text = $"{_platformAdapter?.ActiveDeviceName ?? "XR/Desktop"} · {_smoothedFps:F0} FPS\n{osc}\nAgents · {_agentManager?.ActiveCount ?? 0}";
-            }
+            if (_diagnostics.activeInHierarchy) _diagnosticsStatus.text = DiagnosticsText();
+        }
+
+        private string DiagnosticsText()
+        {
+            string osc = _oscServer == null ? "OSC unavailable" : $"OSC UDP {_oscServer.ListenPort} · {_oscServer.TotalMessagesReceived} received · {_oscClient?.TotalMessagesSent ?? 0} sent";
+            return $"{_platformAdapter?.ActiveDeviceName ?? "XR/Desktop"} · {_smoothedFps:F0} FPS\n{osc}\nAgents · {_agentManager?.ActiveCount ?? 0}";
         }
 
         private void OnGUI()
@@ -1238,7 +1248,11 @@ namespace SpatialMAS.UI
 
             int tab = GUILayout.Toolbar(_selectedTab, PanelTabs, GUILayout.Height(28f));
             if (tab != _selectedTab) _pendingDesktopTab = tab;
-            if (_selectedTab == 2) DrawDesktopSession();
+            if (_selectedTab == 2)
+            {
+                DrawDesktopSession();
+                if (_diagnostics != null && _diagnostics.activeSelf && !_showReplay) GUILayout.Label(DiagnosticsText());
+            }
             else if (_selectedTab == 1) DrawDesktopSetup();
             else DrawDesktopRun(isPaused);
 

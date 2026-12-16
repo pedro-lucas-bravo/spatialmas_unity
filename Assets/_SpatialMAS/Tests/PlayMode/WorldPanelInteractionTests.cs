@@ -3,9 +3,11 @@ using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
 using NUnit.Framework;
+using SpatialMAS.Agents;
 using SpatialMAS.Core;
 using SpatialMAS.Logging;
 using SpatialMAS.Networking;
+using SpatialMAS.Scenarios;
 using SpatialMAS.UI;
 using SpatialMAS.XR;
 using UnityEngine;
@@ -584,6 +586,223 @@ namespace SpatialMAS.Tests.PlayMode
             lifecycle.ResearcherMode = false;
             lifecycle.ToggleFromLauncher();
             Assert.IsFalse(lifecycle.Visible);
+        }
+
+        private XRResearcherPanelLifecycle ConfigureCompanionPanel(bool headset, ScenarioManager scenarios = null)
+        {
+            // Use the production HUD's platform branch without starting an XR loader or polling hardware.
+            _camera.stereoTargetEye = StereoTargetEyeMask.None;
+            var adapter = NewObject("Panel Test Platform").AddComponent<XRPlatformAdapter>();
+            adapter.enabled = false;
+            typeof(XRPlatformAdapter).GetProperty(nameof(XRPlatformAdapter.IsXRHeadsetActive))
+                .SetValue(adapter, headset);
+            _hud.Initialize(_bus, new SpatialCoordinateMapper(), scenarios, null, adapter,
+                null, null, null, _jointRecorder, null);
+            _hud.TrackingAvailable = headset;
+            _hud.TrackedPose = new Pose(new Vector3(1f, 1.7f, 3f), Quaternion.identity);
+            var lifecycle = _hud.GetComponent<XRResearcherPanelLifecycle>();
+            lifecycle.SetHeadsetActive(headset);
+            Assert.AreEqual(headset, _hud.ReadResearcherView().Headset);
+            return lifecycle;
+        }
+
+        [Test]
+        public void CompanionPanel_SetsVisibilityOnceAndReflectsLocalChanges()
+        {
+            var lifecycle = ConfigureCompanionPanel(true);
+            int transitions = 0;
+            lifecycle.VisibilityChanged += _ => transitions++;
+            Assert.IsNull(_hud.ApplyResearcherControl("panel", 0));
+            Assert.IsNull(_hud.ApplyResearcherControl("panel", 0));
+            Assert.AreEqual(1, transitions, "Repeated OSC values must not retrigger the lifecycle.");
+            Assert.IsFalse(Panel.gameObject.activeSelf);
+            Assert.IsFalse(_hud.ReadResearcherView().Panel);
+            Assert.IsFalse(_hud.ReadResearcherView().Participant);
+
+            Assert.IsNull(_hud.ApplyResearcherControl("panel", 1));
+            Assert.IsTrue(Panel.gameObject.activeSelf);
+            Assert.IsFalse(Panel.GetComponent<CanvasGroup>().blocksRaycasts);
+            _hud.TrackingAvailable = false;
+            Assert.IsNotEmpty(_hud.ApplyResearcherControl("pinned", 1));
+            Assert.IsFalse(_hud.ReadResearcherView().Pinned);
+            _hud.TrackingAvailable = true;
+            Assert.IsNull(_hud.ApplyResearcherControl("pinned", 1));
+            var manualPosition = new Vector3(3f, 1.5f, 5f);
+            Panel.position = manualPosition;
+            Assert.IsNull(_hud.ApplyResearcherControl("panel", 1));
+            Assert.AreEqual(2, transitions);
+            Assert.AreEqual(manualPosition, Panel.position, "A duplicate show must not move the panel.");
+            Assert.IsNull(_hud.ApplyResearcherControl("recall", 1));
+            var follow = _hud.GetComponent<XRPanelFollow>();
+            var expected = _hud.TrackedPose.position + Vector3.forward * follow.Radius - .1f * Vector3.up;
+            Assert.That(Vector3.Distance(expected, Panel.position), Is.LessThan(.0001f));
+            Assert.IsTrue(follow.Pinned && _hud.ReadResearcherView().Pinned);
+
+            Assert.IsNull(_hud.ApplyResearcherControl("tab", 2));
+            Assert.IsTrue(Panel.Find("Session Content").gameObject.activeSelf);
+            Assert.IsNull(_hud.ApplyResearcherControl("diagnostics", 1));
+            Assert.IsTrue(Panel.Find("Session Content/Diagnostics").gameObject.activeSelf);
+            Panel.Find("Session Content/Show Diagnostics").GetComponent<Button>().onClick.Invoke();
+            Panel.Find("Setup").GetComponent<Button>().onClick.Invoke();
+            Panel.Find("Close").GetComponent<Button>().onClick.Invoke();
+            var view = _hud.ReadResearcherView();
+            Assert.AreEqual(1, view.Tab);
+            Assert.IsFalse(view.Diagnostics);
+            Assert.IsFalse(view.Panel);
+            lifecycle.ToggleFromLauncher();
+            Assert.IsTrue(_hud.ReadResearcherView().Panel);
+        }
+
+        [Test]
+        public void CompanionParticipantMode_BlocksImplicitExitAndKeepsLocalRecoveryAvailable()
+        {
+            var lifecycle = ConfigureCompanionPanel(true);
+            Assert.IsNull(_hud.ApplyResearcherControl("participant", 1));
+            Assert.IsTrue(_hud.ReadResearcherView().Participant);
+            Assert.IsFalse(_hud.ReadResearcherView().Panel);
+            Assert.IsNotEmpty(_hud.ApplyResearcherControl("panel", 1));
+            Assert.IsNotEmpty(_hud.ApplyResearcherControl("recall", 1));
+            lifecycle.ToggleFromLauncher();
+            Assert.IsFalse(lifecycle.ResearcherMode);
+            Assert.IsFalse(Panel.gameObject.activeSelf);
+
+            Invoke(lifecycle, "UpdateControllerRecovery", true, true, true, 2f);
+            Assert.IsTrue(_hud.ReadResearcherView().Participant, "The chord must be released to recover.");
+            Invoke(lifecycle, "UpdateControllerRecovery", true, false, false, 0f);
+            Assert.IsFalse(_hud.ReadResearcherView().Participant);
+            Assert.IsTrue(_hud.ReadResearcherView().Panel);
+            Assert.IsFalse(lifecycle.InputReady);
+
+            Panel.Find("Participant Mode").GetComponent<Button>().onClick.Invoke();
+            Assert.IsTrue(_hud.ReadResearcherView().Participant);
+            Assert.IsNull(_hud.ApplyResearcherControl("participant", 0));
+            Assert.IsTrue(lifecycle.ResearcherMode && Panel.gameObject.activeSelf);
+            Assert.IsFalse(lifecycle.InputReady, "Remote recovery must also wait for neutral input.");
+        }
+
+        [Test]
+        public void CompanionParticipantMode_PreservesHandOutputsAndCurrentRecording()
+        {
+            var joints = BindJointControls();
+            ConfigureCompanionPanel(true);
+            Assert.IsNull(_hud.ApplyResearcherControl("skeleton", 1));
+            Assert.IsTrue(joints.ShowSkeleton && _hud.ReadResearcherView().Skeleton);
+            Assert.IsFalse(joints.RecordEnabled || joints.StreamEnabled || _jointRecorder.IsRecording);
+            joints.StreamEnabled = joints.RecordEnabled = true;
+            _bus.SetRecordingState(true);
+            string session = _jointRecorder.SessionId;
+            Assert.IsNull(_hud.ApplyResearcherControl("skeleton", 0));
+            Assert.IsFalse(joints.ShowSkeleton);
+            Assert.IsTrue(joints.RecordingJoints && joints.StreamEnabled);
+
+            // Hiding the researcher controls must cancel unfinished local actions.
+            Panel.Find("Session Content/Start recording").GetComponent<Button>().onClick.Invoke();
+            Panel.Find("Session Content/Hand joints/Live/Stream OSC").GetComponent<Toggle>()
+                .onValueChanged.Invoke(false);
+            Assert.IsNull(_hud.ApplyResearcherControl("participant", 1));
+            ProcessControls();
+            Assert.IsFalse(joints.ResearcherVisible);
+            Assert.IsTrue(joints.RecordingJoints && joints.StreamEnabled);
+            Assert.IsNull(_hud.ApplyResearcherControl("participant", 0));
+            ProcessControls();
+            Assert.IsTrue(joints.ResearcherVisible);
+            Assert.IsFalse(joints.ShowSkeleton);
+            Assert.IsTrue(joints.RecordingJoints && joints.StreamEnabled);
+            Assert.AreEqual(session, _jointRecorder.SessionId);
+            _bus.SetRecordingState(false);
+        }
+
+        [Test]
+        public void CompanionDesktopPanel_RestoresOverlayOnParticipantExit()
+        {
+            var lifecycle = ConfigureCompanionPanel(false);
+            Assert.IsNull(_hud.ApplyResearcherControl("panel", 0));
+            Assert.IsFalse(_hud.ShowScreenOverlayOnDesktop || _hud.ReadResearcherView().Panel);
+            Assert.IsNull(_hud.ApplyResearcherControl("participant", 1));
+            Assert.IsNotEmpty(_hud.ApplyResearcherControl("panel", 1));
+            Assert.IsTrue(_hud.ReadResearcherView().Participant);
+            Assert.IsNull(_hud.ApplyResearcherControl("participant", 0));
+            Assert.IsTrue(_hud.ShowScreenOverlayOnDesktop && _hud.ReadResearcherView().Panel);
+            Assert.IsTrue(lifecycle.ResearcherMode);
+            Assert.IsFalse(Panel.gameObject.activeSelf, "The stereo world canvas must stay hidden on desktop.");
+            _hud.ShowScreenOverlayOnDesktop = false;
+            Assert.IsFalse(_hud.ReadResearcherView().Panel);
+            Assert.IsNull(_hud.ApplyResearcherControl("panel", 1));
+            Assert.IsTrue(_hud.ShowScreenOverlayOnDesktop);
+        }
+
+        [Test]
+        public void CompanionScenarioControls_ReportLocalChangesAndRejectCleanupDuringRecording()
+        {
+            BindJointControls();
+            var agents = NewObject("Panel Test Agents").AddComponent<AgentManager>();
+            agents.Initialize(_bus);
+            var scenarios = NewObject("Panel Test Scenarios").AddComponent<ScenarioManager>();
+            scenarios.Initialize(_bus, Vector3.zero, agents, null);
+            _hud.Initialize(_bus, new SpatialCoordinateMapper(), scenarios, null, null,
+                agents, null, null, _jointRecorder, null);
+            int resets = 0, clears = 0;
+            scenarios.OnScenarioChanged += _ => resets++;
+            scenarios.WorldActionExecuted += (action, _) => { if (action == "clear_all") clears++; };
+
+            Assert.IsNull(_hud.ApplyResearcherControl("paused", 1));
+            Assert.IsNull(_hud.ApplyResearcherControl("paused", 1));
+            Assert.IsNull(_hud.ApplyResearcherControl("agentIds", 1));
+            Assert.IsTrue(scenarios.IsPaused && agents.ShowAgentIds);
+            scenarios.TogglePause();
+            _bus.SetShowAgentIds(false);
+            var center = new Vector3(.5f, 1.2f, 2f);
+            _bus.SetScenarioCenter(center);
+            var view = _hud.ReadResearcherView();
+            Assert.IsFalse(view.Paused || view.AgentIds);
+            Assert.AreEqual(center, view.Center);
+
+            _bus.SetRecordingState(true);
+            Assert.IsNotEmpty(_hud.ApplyResearcherControl("reset", 1));
+            Assert.IsNotEmpty(_hud.ApplyResearcherControl("clear", 1));
+            Assert.IsTrue(_jointRecorder.IsRecording);
+            Assert.AreEqual(0, resets + clears);
+            _bus.SetRecordingState(false);
+            Assert.IsNull(_hud.ApplyResearcherControl("reset", 1));
+            Assert.AreEqual(1, resets);
+            Assert.AreEqual(center, scenarios.ActiveScenarioCenter);
+            Assert.IsNull(_hud.ApplyResearcherControl("clear", 1));
+            Assert.AreEqual(1, clears);
+        }
+
+        [Test]
+        public void CompanionPlacement_RequiresTrackingAndUsesTheWorldHeadPose()
+        {
+            var scenarios = NewObject("Tracked placement").AddComponent<ScenarioManager>();
+            scenarios.Initialize(_bus, Vector3.zero, null, null);
+            ConfigureCompanionPanel(true, scenarios);
+            _hud.TrackingAvailable = false;
+            Assert.IsNotEmpty(_hud.ApplyResearcherControl("centerAhead", 1));
+            Assert.AreEqual(Vector3.zero, scenarios.NextScenarioCenter);
+            _hud.TrackingAvailable = true;
+            Assert.IsNull(_hud.ApplyResearcherControl("centerAhead", 1));
+            Assert.Less(Vector3.Distance(new Vector3(1f, 1.4f, 3.8f), scenarios.NextScenarioCenter), .0001f);
+        }
+
+        [Test]
+        public void CompanionInvalidRequests_LeaveTheResearcherViewUnchanged()
+        {
+            ConfigureCompanionPanel(true);
+            var before = _hud.ReadResearcherView();
+            var position = Panel.position;
+            foreach (string flag in new[] { "panel", "participant", "pinned", "paused", "agentIds",
+                         "skeleton", "diagnostics", "mode" })
+            {
+                Assert.IsNotEmpty(_hud.ApplyResearcherControl(flag, -1), flag);
+                Assert.IsNotEmpty(_hud.ApplyResearcherControl(flag, 2), flag);
+            }
+            foreach (string action in new[] { "recall", "reset", "clear", "centerAhead", "referenceAhead", "referenceReset" })
+                Assert.IsNotEmpty(_hud.ApplyResearcherControl(action, 0), action);
+            Assert.IsNotEmpty(_hud.ApplyResearcherControl("tab", -1));
+            Assert.IsNotEmpty(_hud.ApplyResearcherControl("tab", 3));
+            Assert.IsNotEmpty(_hud.ApplyResearcherControl("unknown", 1));
+            Assert.AreEqual(before, _hud.ReadResearcherView());
+            Assert.AreEqual(position, Panel.position);
         }
 
         [Test]
