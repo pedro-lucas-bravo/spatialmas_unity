@@ -14,6 +14,27 @@ Use headphones during audio rehearsal so the laptop microphone hears your claps 
 
 ## Play in mixed reality
 
+### Through SpatialMAS Companion
+
+Use this mode to keep the researcher's desktop panel, participant controls, hand monitoring and recording available during the task.
+
+1. Connect Companion to the headset. Confirm an empty **External OSC** scene and enable pose streaming in Unity. Use bare-hand tracking. Keep the headset level and look toward the intended board position.
+2. In **Controllers → External OSC**, choose **Use Polyrhythms settings** and **Allow & open bridge**. Head pose, basic hand positions and spatial audio are required. Individual joint data is optional and unnecessary for this exercise.
+3. From this folder on the **same computer as Companion**, start within 90 seconds.
+
+```sh
+python -m pip install python-osc
+python controller.py --companion
+```
+
+The program connects only to `127.0.0.1` on UDP 7010. If you chose another local port, use `--companion --port 7012` with the displayed number. Omit `--host` and `--reply-ip`. The program checks the bridge's grants before creating the board. A missing or incompatible bridge stops the attempt without falling back to a direct Unity connection.
+
+While you read the final scores, a local keepalive every five idle seconds keeps the bridge open. Close the window to request removal of the board and release the bridge. **Stop bridge** in Companion can end the connection early. A recording continues until the researcher stops it. Check the headset afterwards because UDP cleanup can be lost.
+
+### Direct OSC
+
+Use this path without Companion or after **Advanced · Direct handover**. This path registers its own Unity feedback destination.
+
 1. Put the headset and laptop on the same lab network. In SpatialMAS, select MR passthrough, open **Run → 0 · External OSC**, and confirm the empty scene. Enable pose streaming and use bare-hand tracking. Hold both hands apart in front of the headset where its cameras can see them.
 2. Look forward at the place for the board. From the example folder run the commands below, substituting the headset and laptop IPv4 addresses. For a desktop Unity instance on the same computer, use `python controller.py` without the address options.
 
@@ -22,11 +43,15 @@ python -m pip install python-osc
 python controller.py --host 192.168.1.40 --reply-ip 192.168.1.20
 ```
 
-3. Click each shape's button to turn its voice on or mute it. Listen to two voices arrive back at the top together. Move the slider between **40 and 160 BPM**. BPM counts whole cycles. At the initial 60 BPM a cycle lasts one second, the half circle sounds every 500 ms and the hexagon every 167 ms.
-4. Try a practice clap and check for **Clap detected** on the laptop. Select **Accept tempo & start**. Each level begins with its target voice alone and two cycles to listen. The ten dots below the board turn amber. When the center pair turns green, **clap once per target beat for 20 seconds**, separating your hands between claps. You can mix other voices back in during a level. Tempo stays fixed for the run.
-5. The laptop shows each score for four seconds before the next count-in. Follow **1:2 → 1:3 → 1:4 → 1:5 → 1:6**. Read the five results together at the end. **Return to free play** restores your original mix. Close the window to remove the example's objects.
+Direct mode defaults to UDP 6011, configurable with `--port`. Stop the program before reconnecting Companion.
 
-The live controller uses the existing OSC port (default 6011, configurable with `--port`). The handshake sends SpatialMAS feedback to this laptop. Reconnect another controller when you want its feedback back. The board stays fixed after it is placed and recording remains under the SpatialMAS operator's control.
+### Run the exercise in either mode
+
+The board stays fixed after it is placed. Recording remains under the SpatialMAS operator's control.
+
+1. Click each shape's button to turn its voice on or mute it. Listen to two voices arrive back at the top together. Move the slider between **40 and 160 BPM**. BPM counts whole cycles. At the initial 60 BPM a cycle lasts one second, the half circle sounds every 500 ms and the hexagon every 167 ms.
+2. Try a practice clap and check for **Clap detected** on the laptop. Select **Accept tempo & start**. Each level begins with its target voice alone and two cycles to listen. The ten dots below the board turn amber. When the center pair turns green, **clap once per target beat for 20 seconds**, separating your hands between claps. You can mix other voices back in during a level. Tempo stays fixed for the run.
+3. The laptop shows each score for four seconds before the next count-in. Follow **1:2 → 1:3 → 1:4 → 1:5 → 1:6**. Read the five results together at the end. **Return to free play** restores your original mix. Close the window to remove the example's objects.
 
 MR scores a closing gesture using the hand-root positions. Start at least 19 cm apart, bring your hands briskly within 12 cm, then open to at least 19 cm again. The laptop shows when it is waiting for both hands. Occlusion can hide a clap. If you want to score the *sound* of contact in MR, install `sounddevice` on the laptop and add `--clap-input mic` to the live command. This listens on the laptop's default microphone.
 

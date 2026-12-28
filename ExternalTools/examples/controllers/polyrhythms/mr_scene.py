@@ -17,6 +17,7 @@ FLASH_DIAMETER_MM = 36.0
 FLASH_SECONDS = 0.044
 OUTER_RADIUS_MM = 350.0
 CURSOR_HZ = 25
+BRIDGE_PING_SECONDS = 5.0
 
 
 def _message(address, *args):
@@ -47,8 +48,15 @@ def _color(n, brightness):
 
 
 class SpatialMAS:
-    def __init__(self, host, port=6011, reply_ip=None):
+    def __init__(self, host, port=None, reply_ip=None, *, companion=False):
+        if port is None:
+            port = 7010 if companion else 6011
+        if companion and (host != "127.0.0.1" or reply_ip is not None or not 1024 <= port <= 65535):
+            raise ValueError("Companion requires 127.0.0.1, a local bridge port and automatic replies.")
         self.destination = (socket.gethostbyname(host), port)
+        self.companion = companion
+        self.bridge_linked = False
+        self.last_send = None
         self.reply_ip = reply_ip
         self.sock = None
         self.frame = None
@@ -77,10 +85,12 @@ class SpatialMAS:
             size += 4 + message.size
         if size > 16:
             self.sock.sendto(bundle.build().dgram, self.destination)
+            if self.companion:
+                self.last_send = time.monotonic()
 
     def _receive(self):
         data, peer = self.sock.recvfrom(65535)
-        if peer[0] != self.destination[0]:
+        if peer[0] != self.destination[0] or (self.companion and peer != self.destination):
             return []
         try:
             return [item.message for item in osc_packet.OscPacket(data).messages]
@@ -104,14 +114,33 @@ class SpatialMAS:
             while time.monotonic() < deadline:
                 now = time.monotonic()
                 if not acknowledged and now >= next_hello:
-                    self._send(_message("/connect", self.reply_ip, self.reply_port))
+                    # An incorrect Companion port must never register this
+                    # program as Unity's feedback destination.
+                    if self.companion:
+                        self._send(_message("/bridge/connect", 1))
+                    else:
+                        self._send(_message("/connect", self.reply_ip, self.reply_port))
                     next_hello = now + 0.75
                 try:
                     replies = self._receive()
                 except socket.timeout:
                     continue
+                except ConnectionResetError:
+                    if self.companion and not acknowledged:
+                        continue
+                    raise
                 for reply in replies:
-                    if reply.address == "/test/alive/" and reply.params == [self.reply_ip, self.reply_port, "OK"]:
+                    if self.companion and reply.address == "/bridge/ready":
+                        # v1: head, basic hands, detailed joints, spatial audio.
+                        if len(reply.params) != 5 or reply.params[0] != 1 or any(
+                                flag not in (0, 1) for flag in reply.params[1:]):
+                            raise RuntimeError("Unsupported Companion bridge reply.")
+                        self.bridge_linked = True
+                        if not all(reply.params[i] for i in (1, 2, 4)):
+                            raise RuntimeError("In Companion, choose Use Polyrhythms settings, then reopen the bridge.")
+                        acknowledged = True
+                    elif (not self.companion and reply.address == "/test/alive/"
+                          and reply.params == [self.reply_ip, self.reply_port, "OK"]):
                         acknowledged = True
                     elif reply.address == "/xr/user/pose":
                         self.frame = _frame(reply.params)
@@ -119,6 +148,8 @@ class SpatialMAS:
                     self.last_pose = time.monotonic()
                     self.sock.setblocking(False)
                     return
+            if not acknowledged and self.companion:
+                raise TimeoutError("No Companion handshake. Open the OSC bridge and check its local port.")
             if not acknowledged:
                 raise TimeoutError("No SpatialMAS handshake. Check the app, host, port and laptop reply address.")
             raise TimeoutError("No usable head pose. Enable pose streaming, look forward, and try again.")
@@ -268,6 +299,10 @@ class SpatialMAS:
 
     def tick(self, now):
         """Update live OSC and return clap times on the laptop's monotonic clock."""
+        # Score review can last much longer than Companion's idle timeout.
+        # Keep the route alive without adding messages to active beat traffic.
+        if self.bridge_linked and now - self.last_send >= BRIDGE_PING_SECONDS:
+            self._send(_message("/bridge/ping"))
         expired = [n for n, (_, until) in self.playing.items() if until <= now]
         self._send(*(message for n in expired for message in self._end_pulse(n)))
         # Continuing feedback checks headset liveness; it never moves the board.
@@ -278,6 +313,9 @@ class SpatialMAS:
             except BlockingIOError:
                 break
             for reply in replies:
+                if self.companion and reply.address == "/error" and reply.params[:1] == ["/bridge"]:
+                    reason = reply.params[1] if len(reply.params) > 1 else "Check the bridge in Companion."
+                    raise RuntimeError(f"Companion rejected a command. {reason}")
                 if reply.address == "/xr/user/pose":
                     self.last_pose = now
                     self.hand_claps.head(reply.params, now)
@@ -303,9 +341,13 @@ class SpatialMAS:
                 # Removal by ID is idempotent, so repeat once over UDP.
                 for _ in range(2):
                     self._send(*cleanup)
+            if self.bridge_linked:
+                self._send(_message("/bridge/stop"))
         finally:
             self.sock.close()
             self.sock = self.frame = None
+            self.bridge_linked = False
+            self.last_send = None
             self.nodes.clear()
             self.cursors.clear()
             self.cursor_frame = None

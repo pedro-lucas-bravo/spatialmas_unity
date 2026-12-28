@@ -289,22 +289,34 @@ class Controller:
         self.pulse_job = self.root.after(4, self.pulse)
 
 
-def main():
+def parse_args(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--preview", action="store_true", help="use the laptop display and speakers")
     mode.add_argument("--visual-only", action="store_true", help="preview without laptop audio or OSC")
     mode.add_argument("--host", help="SpatialMAS IPv4 address (default: 127.0.0.1)")
-    parser.add_argument("--port", type=int, default=6011, help="SpatialMAS OSC listen port")
+    mode.add_argument("--companion", action="store_true",
+                      help="use the local SpatialMAS Companion bridge and keep the research panel connected")
+    parser.add_argument("--port", type=int, help="OSC port (default: 6011 direct, 7010 with --companion)")
     parser.add_argument("--reply-ip", help="laptop IPv4 address for OSC replies (default: auto)")
     parser.add_argument("--clap-input", choices=("hands", "mic"),
                         help="default: headset hand tracking in MR, laptop microphone in preview")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
+    if args.port is None:
+        args.port = 7010 if args.companion else 6011
+    if args.companion and (args.reply_ip is not None or not 1024 <= args.port <= 65535):
+        parser.error("Companion uses loopback only. Omit --reply-ip and choose a bridge port from 1024 to 65535.")
     if not 1 <= args.port <= 65535:
         parser.error("--port must be between 1 and 65535")
     live = not (args.preview or args.visual_only)
     if args.clap_input == "hands" and not live:
         parser.error("Hand tracking requires a live SpatialMAS headset connection.")
+    return args
+
+
+def main():
+    args = parse_args()
+    live = not (args.preview or args.visual_only)
     use_mic = args.clap_input == "mic" or not live
     output = root = microphone = None
     input_error = None
@@ -323,10 +335,10 @@ def main():
             host = args.host or "127.0.0.1"
             print(f"Connecting to {host}:{args.port}. Select External OSC, enable pose streaming and look forward.",
                   flush=True)
-            output = SpatialMAS(host, args.port, args.reply_ip)
+            output = SpatialMAS(host, args.port, args.reply_ip, companion=args.companion)
             output.connect()
             output.setup()
-            label = f"SpatialMAS · {host}"
+            label = f"Companion · {host}:{args.port}" if args.companion else f"SpatialMAS · {host}"
         if use_mic:
             from microphone_claps import MicrophoneClaps
             try:
