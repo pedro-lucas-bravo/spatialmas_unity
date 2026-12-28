@@ -8,6 +8,7 @@ from swarm import Hand, Vec3
 
 LEFT = "/xr/hands/joints/left"
 RIGHT = "/xr/hands/joints/right"
+POSE = "/xr/hands/pose"
 FRESH = 0.150
 THUMB, INDEX = 5, 10
 TIP_MASK = (1 << THUMB) | (1 << INDEX)
@@ -38,7 +39,7 @@ def placement(pose) -> Frame | None:
     return Frame((x + 480*fx, y - 190, z + 480*fz), (fx, 0, fz))
 
 
-def _gesture(args, held: bool) -> Hand | None:
+def _tips(args) -> tuple[Vec3, Vec3] | None:
     mask = args[9]
     if (args[4] not in (0, 1) or args[5] != 1 or args[6] != 1
             or not isinstance(mask, int) or not 0 <= mask < (1 << 26)
@@ -48,13 +49,16 @@ def _gesture(args, held: bool) -> Hand | None:
     index = args[16 + 8*INDEX:19 + 8*INDEX]
     if not _coordinates(thumb + index):
         return None
-    distance = math.dist(thumb, index)
-    if distance > 300:
+    if math.dist(thumb, index) > 300:
         return None
-    # Match Unity's XRHandPinchHysteresis. Open hands push at the index tip.
-    pinching = distance < 45 if held else distance <= 28
-    point = tuple((a + b) / 2 for a, b in zip(thumb, index)) if pinching else tuple(index)
-    return Hand(point, pinching)
+    return tuple(thumb), tuple(index)
+
+
+@dataclass(frozen=True)
+class _Pose:
+    received: float
+    root: Vec3
+    pinch: bool
 
 
 @dataclass
@@ -65,7 +69,31 @@ class _Observation:
     tracking: int
     calibration: int
     received: float
-    hand: Hand | None
+    tips: tuple[Vec3, Vec3] | None
+    pinching: bool
+
+    def nearby(self, pose: _Pose) -> bool:
+        # Root poses have no validity bit or sample ID, and can contain desktop
+        # fallback coordinates. Always require two fresh, valid tips first.
+        return (self.tips is not None and abs(pose.received - self.received) < 0.1
+                and math.dist(pose.root, self.tips[1]) <= 300)
+
+    def update_pinch(self, pose: _Pose | None):
+        if self.tips is None:
+            self.pinching = False
+            return
+        distance = math.dist(*self.tips)
+        # The app's pinch flag can resolve the band between the two thresholds.
+        reported = pose is not None and pose.pinch and self.nearby(pose)
+        self.pinching = distance <= 28 or (distance < 45 and (self.pinching or reported))
+
+    def gesture(self, pose: _Pose | None, now: float) -> Hand | None:
+        if self.tips is None:
+            return None
+        thumb, index = self.tips
+        root = pose.root if pose and now - pose.received < FRESH and self.nearby(pose) else None
+        point = tuple((a+b) / 2 for a, b in zip(thumb, index)) if self.pinching else index
+        return Hand(point, self.pinching, root)
 
 
 class Tracking:
@@ -73,11 +101,23 @@ class Tracking:
         self._head = None
         self._head_time = -math.inf
         self._sides: dict[str, _Observation] = {}
+        self._poses: dict[str, _Pose] = {}
 
     def observe(self, address, args, now):
         if address == "/xr/user/pose":
             self._head = placement(args)
             self._head_time = now
+            return
+        if address == POSE:
+            if len(args) != 5 or args[0] not in (0, 1):
+                return
+            side = LEFT if args[0] == 0 else RIGHT
+            if args[4] in (0, 1) and _coordinates(args[1:4]):
+                self._poses[side] = _Pose(now, tuple(args[1:4]), bool(args[4]))
+                if side in self._sides:
+                    self._sides[side].update_pinch(self._poses[side])
+            else:
+                self._poses.pop(side, None)
             return
         if address not in (LEFT, RIGHT) or len(args) != 224 or args[0] != 1:
             return
@@ -88,10 +128,14 @@ class Tracking:
         # Sequence increases across recording boundaries even as the session clock resets.
         if last and sample <= last.sample:
             return
+        tips = _tips(args)
         held = bool(last and now - last.received < FRESH and last.tracking == tracking
-                    and last.hand and last.hand.pinching)
-        self._sides[address] = _Observation(sample, elapsed, session, tracking, calibration,
-                                            now, _gesture(args, held))
+                    and last.pinching)
+        if not tips or (last and last.tracking != tracking):
+            self._poses.pop(address, None)
+        obs = _Observation(sample, elapsed, session, tracking, calibration, now, tips, held)
+        obs.update_pinch(self._poses.get(address))
+        self._sides[address] = obs
 
     def frame(self, now):
         return self._head if now - self._head_time < FRESH else None
@@ -111,6 +155,6 @@ class Tracking:
                     or obs.session != newest.session or obs.elapsed != newest.elapsed
                     or obs.tracking != newest.tracking or obs.calibration != newest.calibration):
                 return None
-            return obs.hand
+            return obs.gesture(self._poses.get(address), now)
 
         return live(LEFT), live(RIGHT)

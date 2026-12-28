@@ -1,12 +1,61 @@
 using System.Reflection;
 using NUnit.Framework;
 using SpatialMAS.Audio;
+using SpatialMAS.Core;
+using SpatialMAS.Networking;
 using UnityEngine;
 
 namespace SpatialMAS.Tests.EditMode
 {
     public class NativeDspSynthesizerTests
     {
+        [TestCase(44100)]
+        [TestCase(48000)]
+        public void SpatialPluckThroughOsc_DecaysEvenWhenNoteOffIsLost(int sampleRate)
+        {
+            var go = new GameObject("ExternalPluckTest");
+            try
+            {
+                var synth = go.AddComponent<NativeDspSynthesizer>();
+                var bus = new SimulationCommandBus();
+                using var server = new OscUdpServer();
+                using var client = new OscUdpClient();
+                using var router = new OscProtocolRouter(bus, new SpatialCoordinateMapper(), server, client);
+                const int id = 100012;
+                bus.OnSetAgentSynthParam += (agent, cc, value) =>
+                {
+                    Assert.AreEqual(id, agent);
+                    synth.SetParameter(cc, value);
+                };
+                bus.OnSetAgentSynthNote += (agent, action, note, velocity) =>
+                {
+                    Assert.AreEqual(id, agent);
+                    synth.SetNote(action, note, velocity);
+                };
+
+                // Sculpt the Swarm's pinch at its default volume. Lose the subsequent release packet.
+                void Set(int cc, float value) =>
+                    router.DispatchMessage(new OscMessage("/agents/audio/synth/param_val", id, cc, value));
+                Set(1, 0f);
+                Set(16, 0.09f);
+                Set(82, 0.008f);
+                Set(83, 0.22f);
+                Set(85, 0f);
+                Set(17, 0.025f);
+                Set(93, 4500f);
+                Set(18, 0.707f);
+                Set(19, 0f);
+                router.DispatchMessage(new OscMessage("/agents/audio/synth/note", id, 0, 62, 88));
+                var samples = new float[sampleRate / 20];
+                synth.SynthesizeBlock(samples, 1, sampleRate);
+                Assert.That(Rms(samples), Is.InRange(0.01f, 0.07f));
+                for (int block = 0; block < 5; block++)
+                    synth.SynthesizeBlock(samples, 1, sampleRate);
+                Assert.Less(Rms(samples), 0.00001f);
+            }
+            finally { Object.DestroyImmediate(go); }
+        }
+
         [Test]
         public void AudioFilterPreservesSpatialGainInEachCarrierChannel()
         {

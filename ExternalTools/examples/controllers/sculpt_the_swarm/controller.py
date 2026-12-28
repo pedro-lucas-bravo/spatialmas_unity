@@ -6,6 +6,7 @@ import sys
 import time
 
 from bridge import Bridge
+from sound import Cue, GestureSounds
 from swarm import Settings, Swarm
 from tracking import FRESH
 
@@ -18,11 +19,27 @@ class Controller:
         self.swarm = None
         self.hands = (None, None)
         self.paused = False
+        self.volume = 0.45
+        self.muted = False
+        self._sounds = GestureSounds()
+        self._last_test = -math.inf
         self.started = None
         self._last_move = None
         self._last_poll = None
         self._refresh_at = None
         self.status = "Connecting to Companion..."
+
+    @property
+    def audible(self):
+        return bool(self.bridge.audio and self.swarm and not self.paused
+                    and not self.muted and self.volume > 0)
+
+    def test_sound(self, now):
+        if self.audible and now - self._last_test >= 0.3:
+            points = self.swarm.positions
+            index = min(range(len(points)), key=lambda i: math.dist(points[i], self.frame.center))
+            self.bridge.play(Cue(index + 1, 64, 80, 0.22), self.volume, now)
+            self._last_test = now
 
     def recenter(self, now):
         frame = self.bridge.tracking.frame(now)
@@ -30,6 +47,7 @@ class Controller:
             return False
         self.frame = frame
         self.swarm = Swarm(frame.center)
+        self.bridge.release()
         self.bridge.create(self.swarm.positions)
         self._last_move = now
         return True
@@ -48,7 +66,7 @@ class Controller:
         if self.swarm is None:
             frame = tracking.frame(now)
             if frame is None:
-                self.status = "Look ahead. Check Head pose and Unity pose streaming."
+                self.status = "Look ahead. Check Head pose and pose streaming in SpatialMAS."
                 return
             if not any(self.hands):
                 self.status = ("Show a thumb and index finger to the headset." if tracking.streaming(now)
@@ -64,6 +82,15 @@ class Controller:
             # One later pass with identical IDs repairs a lost setup datagram on Wi-Fi.
             link.create(self.swarm.positions)
             self._refresh_at = None
+
+        if link.audio:
+            link.release(now if self.audible else math.inf)
+            # Follow gesture edges even while muted, so resuming a held pinch
+            # doesn't trigger a fresh attack or replay missed movement.
+            cues = self._sounds.update(now, self.hands, self.swarm.positions)
+            if self.audible:
+                for cue in cues:
+                    link.play(cue, self.volume, now)
 
         if self.paused:
             self.status = "Motion paused. Companion still controls recording."
@@ -86,9 +113,15 @@ class Controller:
 def run_headless(controller, duration):
     waiting_since = time.monotonic()
     previous = None
+    announced = False
     while True:
         now = time.monotonic()
         controller.tick(now)
+        if controller.bridge.linked and not announced:
+            hands = "Hand roots and tips" if controller.bridge.basic_hands else "Fingertips only"
+            sound = "spatial audio enabled" if controller.bridge.audio else "spatial audio not granted"
+            print(f"{hands}, {sound}.", flush=True)
+            announced = True
         if controller.status != previous:
             print(controller.status.replace(" · ", " - "), flush=True)
             previous = controller.status

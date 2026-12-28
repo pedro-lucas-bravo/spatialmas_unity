@@ -70,6 +70,18 @@ class SwarmTests(unittest.TestCase):
         self.assertLess(math.dist(centroid(swarm), CENTER), 5)
         self.assertGreater(radius(swarm), 110)
 
+    def test_root_extends_open_hand_push_and_leaves_a_pinch_unchanged(self):
+        tip = hand(290, pinching=False)
+        open_hand = Hand(tip.position, False, CENTER)
+        self.assertEqual(open_hand.closest_point(hand(95, 80).position), hand(95).position)
+        self.assertEqual(open_hand.closest_point(hand(-60).position), CENTER)
+        self.assertEqual(open_hand.closest_point(hand(310).position), tip.position)
+        self.assertEqual(Hand(tip.position, True, CENTER).closest_point(CENTER), tip.position)
+        baseline, extended = Swarm(CENTER), Swarm(CENTER)
+        advance(baseline, left=tip, frames=14)
+        advance(extended, left=open_hand, frames=14)
+        self.assertGreater(radius(extended) - radius(baseline), 10)
+
     def test_stretch_in_3d_then_compress_and_drop_one_pinch(self):
         swarm = Swarm(CENTER)
         axis = (0, 0.6, 0.8)

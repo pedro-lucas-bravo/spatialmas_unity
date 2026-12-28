@@ -36,6 +36,8 @@ class Panel:
         self.label(view, f"MOTION PREVIEW    /    {COUNT} AGENTS", 9, DIM, True).pack(anchor="w")
         self.canvas = tk.Canvas(view, bg=CARD, width=340, height=220, highlightthickness=0)
         self.canvas.pack(fill="both", expand=True)
+        self.palms = [self.canvas.create_line(0, 0, 0, 0, width=4, fill="#778c7a",
+                                              capstyle="round", state="hidden") for _ in range(2)]
         self.dots = [self.canvas.create_oval(0, 0, 0, 0, fill="#" + PALETTE[i % len(PALETTE)],
                                              outline="", state="hidden") for i in range(COUNT)]
         self.rings = [self.canvas.create_oval(0, 0, 0, 0, width=2, state="hidden") for _ in range(2)]
@@ -63,10 +65,22 @@ class Panel:
             slider.pack(fill="x", pady=(1, 3))
             self.sliders[name] = slider
 
+        audio = tk.Frame(root, bg=CARD, padx=14, pady=10)
+        audio.grid(row=2, column=0, columnspan=2, sticky="ew", pady=(12, 0))
+        self.label(audio, "SPATIAL AUDIO", 9, DIM, True).pack(side="left")
+        self.level = self.label(audio, "45%", 10, GREEN, True)
+        self.play = self.button(audio, "Test sound", lambda: controller.test_sound(time.monotonic()))
+        self.play.pack(side="right")
+        self.mute = self.button(audio, "Mute", self.toggle_mute)
+        self.mute.pack(side="right", padx=8)
+        self.level.pack(side="right", padx=6)
+        self.volume = ttk.Scale(audio, from_=0, to=100, length=155, value=controller.volume*100,
+                                command=self.set_volume)
+        self.volume.pack(side="left", padx=12, fill="x", expand=True)
         self.status = self.label(root, controller.status, 10, DIM)
-        self.status.grid(row=2, column=0, columnspan=2, sticky="w", pady=12)
+        self.status.grid(row=3, column=0, columnspan=2, sticky="w", pady=12)
         actions = tk.Frame(root, bg=BG)
-        actions.grid(row=3, column=0, columnspan=2, sticky="ew")
+        actions.grid(row=4, column=0, columnspan=2, sticky="ew")
         self.pause = self.button(actions, "Pause motion", self.toggle)
         self.pause.pack(side="left")
         self.center = self.button(actions, "Recenter", lambda: controller.recenter(time.monotonic()))
@@ -99,9 +113,22 @@ class Panel:
     def toggle(self):
         self.controller.paused = not self.controller.paused
 
+    def set_volume(self, value):
+        self.controller.volume = round(float(value)) / 100
+
+    def toggle_mute(self):
+        self.controller.muted = not self.controller.muted
+
     def render(self, now):
         c = self.controller
         self.status.configure(text=c.status)
+        enabled = c.bridge.linked and c.bridge.audio
+        self.volume.configure(state="normal" if enabled else "disabled")
+        self.mute.configure(text="Unmute" if c.muted else "Mute",
+                            state="normal" if enabled else "disabled")
+        self.play.configure(state="normal" if c.audible else "disabled")
+        self.level.configure(text=f"{c.volume:.0%}" if enabled else
+                             ("Not granted" if c.bridge.linked else "Waiting"))
         self.pause.configure(text="Resume motion" if c.paused else "Pause motion",
                              state="normal" if c.swarm else "disabled")
         can_center = c.swarm and not c.paused and c.bridge.tracking.frame(now)
@@ -117,16 +144,25 @@ class Panel:
         zoom = min(width / 920, height / 660)
 
         # Orthographic front view from the placement heading, not a headset video.
-        def project(item, point, radius):
+        def screen(point):
             dx, dy, dz = point[0] - cx, point[1] - cy, point[2] - cz
-            x, y = width / 2 + (dx*fz - dz*fx)*zoom, height / 2 - dy*zoom
-            r = radius * zoom * (1 - 0.25 * math.tanh((dx*fx + dz*fz) / 150))
+            return width / 2 + (dx*fz - dz*fx)*zoom, height / 2 - dy*zoom
+
+        def project(item, point, radius):
+            x, y = screen(point)
+            depth = (point[0] - cx)*fx + (point[2] - cz)*fz
+            r = radius * zoom * (1 - 0.25 * math.tanh(depth / 150))
             self.canvas.coords(item, x-r, y-r, x+r, y+r)
             self.canvas.itemconfigure(item, state="normal")
 
         for dot, point in zip(self.dots, c.swarm.positions):
             project(dot, point, 12)
-        for ring, hand in zip(self.rings, c.hands):
+        for ring, palm, hand in zip(self.rings, self.palms, c.hands):
+            if hand and hand.root is not None and not hand.pinching:
+                self.canvas.coords(palm, *screen(hand.root), *screen(hand.position))
+                self.canvas.itemconfigure(palm, state="normal")
+            else:
+                self.canvas.itemconfigure(palm, state="hidden")
             if hand:
                 project(ring, hand.position, 26 if hand.pinching else 44)
                 self.canvas.itemconfigure(ring, outline=ACCENT if hand.pinching else INK)

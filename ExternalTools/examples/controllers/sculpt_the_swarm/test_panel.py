@@ -26,7 +26,7 @@ class PanelTests(unittest.TestCase):
     def test_live_controls_and_preview(self):
         from panel import Panel
 
-        bridge = Mock(linked=True, destination=("127.0.0.1", 7010), tracking=Tracking())
+        bridge = Mock(linked=True, audio=False, destination=("127.0.0.1", 7010), tracking=Tracking())
         c = Controller(bridge)
         ui = Panel(self.root, c)
         self.assertEqual(ui.pause["state"], "disabled")
@@ -36,6 +36,19 @@ class PanelTests(unittest.TestCase):
         c.tick(now)
         ui.render(now)
         self.assertEqual(ui.center["state"], "normal")
+        self.assertEqual(ui.level["text"], "Not granted")
+        self.assertEqual(ui.play["state"], "disabled")
+        bridge.audio = True
+        ui.render(now)
+        ui.volume.set(20)
+        ui.play.invoke()
+        self.assertEqual(bridge.play.call_args.args[1], 0.20)
+        ui.mute.invoke()
+        ui.render(now)
+        self.assertTrue(c.muted)
+        self.assertEqual(ui.play["state"], "disabled")
+        ui.mute.invoke()
+        self.assertFalse(c.muted)
         self.assertEqual(len(ui.dots), 40)
         self.assertEqual(ui.canvas.itemcget(ui.rings[0], "state"), "normal")
         self.assertEqual(ui.canvas.itemcget(ui.rings[1], "state"), "hidden")

@@ -68,9 +68,12 @@ Open **Window -> General -> Test Runner** in Unity 6 to run:
 - `SpatialMAS.Tests.EditMode` (OSC codec & `#bundle` unpacking, `(X,Z,Y)` millimeter-to-meter coordinate mapping, Native DSP synth waveforms & dual CC routing, Swarmalator/Crowd/SelfAssembly math, Buffered CSV writer)
 - `SpatialMAS.Tests.PlayMode` (Pooled agents & boundary triggers, MR/VR camera mode switching, Wi-Fi HTTP log server download, End-to-End OSC loopback)
 
-### Sculpt the Swarm with Companion
+### External controllers with Companion
 
-Use [Sculpt the Swarm](ExternalTools/examples/controllers/sculpt_the_swarm/README.md) to push, gather and stretch 40 agents with bare hands. This external Python example uses the local Companion bridge. Companion keeps the headset controls, hand monitor and recorder. The guide covers the two permissions, live motion settings and offline tests.
+Use **External OSC** and the local Companion bridge to run a Python example while keeping headset controls, hand monitoring and recording in Companion. Start the program in its own folder on the Companion computer.
+
+- [Sculpt the Swarm](ExternalTools/examples/controllers/sculpt_the_swarm/README.md) lets you push, gather and stretch 40 spheres with bare hands. It requires Head pose and Detailed hand joints. Add Hand positions and pinch and Spatial audio for richer contact and gesture sounds.
+- [Sound Orbits](ExternalTools/examples/controllers/sound_orbits/README.md) moves three sounding spheres around a ring for 12 seconds. It requires Head pose and Spatial audio. A silent offline preview is available.
 
 ### Companion Python OSC Verifier
 ```bash

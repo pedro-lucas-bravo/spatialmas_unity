@@ -3,10 +3,12 @@ from unittest.mock import Mock, patch
 
 from pythonosc.osc_packet import OscPacket
 
-from bridge import Bridge, HOST, IDS, _message
+from bridge import Bridge, HOST, IDS
+from companion_bridge import message as _message
 from controller import Controller, main
 from test_tracking import sample
-from tracking import LEFT, RIGHT
+from sound import Cue
+from tracking import LEFT, POSE, RIGHT
 
 
 PEER = (HOST, 7077)
@@ -18,7 +20,7 @@ class ControllerTests(unittest.TestCase):
     def setUp(self):
         self.sock = Mock()
         self.sock.getsockname.return_value = (HOST, 40701)
-        with patch("bridge.socket.socket", return_value=self.sock):
+        with patch("companion_bridge.socket.socket", return_value=self.sock):
             self.bridge = Bridge(PEER[1])
         self.addCleanup(self.bridge.close)
         self.controller = Controller(self.bridge)
@@ -148,3 +150,57 @@ class ControllerTests(unittest.TestCase):
             self.assertEqual(main(["--headless"]), 0)
         self.sock.close.assert_called_once()
         self.assertEqual(self.sent()[-1].address, "/bridge/stop")
+
+    def test_optional_grants_are_independent_and_default_to_no_sound(self):
+        self.start()
+        self.tick(0.04, _message(POSE, 0, 80, 1250, 405, 1), _message(LEFT, *sample(2)))
+        self.assertIsNone(self.controller.hands[0].root)
+        self.controller.test_sound(0.06)
+        self.bridge.play(Cue(1, 60, 70, 0.2), 1.0, 0.06)
+        self.bridge.close()
+        self.assertFalse(any(m.address.startswith("/agents/audio/") for m in self.sent()))
+
+    def test_full_access_fuses_pose_and_joints_and_cuts_audio_on_pause(self):
+        self.tick(0.01, _message("/bridge/ready", 1, 1, 1, 1, 1),
+                  _message("/xr/user/pose", *HEAD), _message(POSE, 0, 70, 1210, 405, 1),
+                  _message(LEFT, *sample(1, 35)))
+        self.assertEqual(self.controller.hands[0].root, (70, 1210, 405))
+        self.assertTrue(self.controller.hands[0].pinching)
+        packets = self.sent()
+        commands = [m for m in packets if m.address.startswith("/agents/audio/")]
+        self.assertEqual(commands[-1].address, "/agents/audio/synth/note")
+        agent, _, note, velocity = commands[-1].params
+        self.assertIn(agent, IDS)
+        self.assertGreater(velocity, 0)
+        params = {m.params[1]: m.params[2] for m in commands[:-1]}
+        self.assertEqual(params[85], 0)
+        self.assertAlmostEqual(params[16], 0.09)
+        self.assertFalse(any(m.address.endswith(("/mute", "/add/id")) for m in commands))
+        self.controller.paused = True
+        self.tick(0.04)
+        self.assertEqual([m.params for m in self.sent()], [[agent, 0, note, 0], [agent, 16, 0.0]])
+        self.controller.paused = False
+        self.tick(0.07)
+        self.assertFalse(any(m.address.startswith("/agents/audio/") for m in self.sent()))
+        self.controller.test_sound(0.08)
+        self.controller.muted = True
+        self.tick(0.10)
+        cues = [m.params[-1] for m in self.sent() if m.address.endswith("/note")]
+        self.assertEqual(cues, [80, 0])
+
+    def test_audio_only_extra_grant_caps_voices_and_releases_on_timeout_and_close(self):
+        self.tick(0.02, _message("/bridge/ready", 1, 1, 0, 1, 1),
+                  _message("/xr/user/pose", *HEAD), _message(LEFT, *sample(1, 80)))
+        self.assertFalse(self.bridge.basic_hands)
+        self.sent()
+        for agent in range(1, 10):
+            self.bridge.play(Cue(agent, 60, 70, 0.12), 0.3, 0.03)
+        self.assertEqual(len([m for m in self.sent() if m.address.endswith("/note")]), 4)
+        self.tick(0.13)
+        self.tick(0.19)
+        self.assertEqual([m.params[3] for m in self.sent() if m.address.endswith("/note")], [0]*4)
+        self.controller.test_sound(0.2)
+        self.bridge.close()
+        ending = self.sent()
+        self.assertEqual(ending[-1].address, "/bridge/stop")
+        self.assertEqual([m.params[3] for m in ending if m.address.endswith("/note")], [80, 0])

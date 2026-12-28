@@ -1,7 +1,7 @@
 import math
 import unittest
 
-from tracking import LEFT, RIGHT, Tracking, placement
+from tracking import LEFT, RIGHT, POSE, Tracking, placement
 
 
 def sample(n, gap=20.0, x=100.0):
@@ -89,3 +89,43 @@ class TrackingTests(unittest.TestCase):
         data.observe(RIGHT, sample(3)[:-1], 0)
         data.observe("/xr/hands/pose", [0, 30, 45, 58, 1], 0)
         self.assertFalse(data.streaming(0))
+
+    def test_basic_hand_pose_only_refines_recent_valid_same_side_tips(self):
+        for poses_first in (True, False):
+            data = Tracking()
+            if poses_first:
+                data.observe(POSE, (0, 80, 1240, 400, 1), 0)
+            data.observe(LEFT, sample(1, 35), 0.01)
+            data.observe(RIGHT, sample(1, 35), 0.01)
+            if not poses_first:
+                data.observe(POSE, (0, 80, 1240, 400, 1), 0.02)
+            left, right = data.hands(0.03)
+            self.assertEqual(left.root, (80, 1240, 400))
+            self.assertEqual(left.position, (100, 1300, 480))
+            self.assertTrue(left.pinching)
+            self.assertIsNone(right.root)
+            self.assertFalse(right.pinching)
+            data.observe(LEFT, sample(2, 60), 0.04)
+            self.assertFalse(data.hands(0.04)[0].pinching)
+            invalid = sample(3)
+            invalid[9] = 0
+            data.observe(LEFT, invalid, 0.08)
+            data.observe(POSE, (0, 80, 1240, 400, 1), 0.09)
+            self.assertEqual(data.hands(0.09), (None, None))
+
+    def test_distant_stale_or_malformed_roots_cannot_trigger_a_pinch(self):
+        for pose in [(0, 999, 1200, 480, 1), (0, 100, 1300, 480, 2),
+                     (0, math.nan, 1300, 480, 1), (1, 100, 1300, 480, 1), (0,)]:
+            data = Tracking()
+            data.observe(POSE, pose, 0.1)
+            data.observe(LEFT, sample(1, 35), 0.1)
+            self.assertFalse(data.hands(0.1)[0].pinching)
+            self.assertIsNone(data.hands(0.1)[0].root)
+        data = Tracking()
+        data.observe(POSE, (0, 90, 1300, 480, 1), 0)
+        data.observe(LEFT, sample(1, 35), 0.12)
+        self.assertFalse(data.hands(0.12)[0].pinching)
+        self.assertIsNone(data.hands(0.12)[0].root)
+        data.observe(LEFT, sample(2), 0.16)
+        self.assertTrue(data.hands(0.16)[0].pinching)
+        self.assertIsNone(data.hands(0.16)[0].root)

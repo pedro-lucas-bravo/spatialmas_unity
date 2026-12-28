@@ -13,6 +13,18 @@ MAX_SPEED = 1450.0  # mm per simulation second
 class Hand:
     position: Vec3
     pinching: bool
+    root: Vec3 | None = None
+
+    def closest_point(self, point: Vec3) -> Vec3:
+        """Open hand contact extends from the hand root to the index tip."""
+        if self.root is None or self.pinching:
+            return self.position
+        axis = _delta(self.position, self.root)
+        length2 = sum(x*x for x in axis)
+        if length2 < 1.0:
+            return self.position
+        projection = sum(x*y for x, y in zip(axis, _delta(point, self.root))) / length2
+        return _offset(self.root, axis, min(1.0, max(0.0, projection)))
 
 
 @dataclass(frozen=True)
@@ -72,7 +84,7 @@ class Swarm:
             return
         hands = [h for h in (left, right) if h is not None]
         pinches = [h.position for h in hands if h.pinching]
-        open_hands = [h.position for h in hands if not h.pinching]
+        open_hands = [h for h in hands if not h.pinching]
 
         # A stalled desktop must not replay a backlog of motion on the next frame.
         elapsed = min(dt, 0.05) * settings.speed
@@ -80,7 +92,7 @@ class Swarm:
         for _ in range(steps):
             self._advance(elapsed / steps, pinches, open_hands, settings)
 
-    def _advance(self, dt: float, pinches: list[Vec3], open_hands: list[Vec3],
+    def _advance(self, dt: float, pinches: list[Vec3], open_hands: list[Hand],
                  settings: Settings) -> None:
         self._time += dt
         # The cloud stays put when the viewer turns. A pinch picks it up.
@@ -112,8 +124,8 @@ class Swarm:
                 target = _offset(target, span, projection * stretch)
             force = _scale(_delta(target, pos), stiffness)
             force = _offset(force, _delta(centroid, pos), cohesion)
-            for fingertip in open_hands:
-                away = _delta(pos, fingertip)
+            for hand in open_hands:
+                away = _delta(pos, hand.closest_point(pos))
                 distance = math.hypot(*away)
                 if distance < 200.0:
                     strength = 9200.0 * (1 - distance / 200.0)**2
