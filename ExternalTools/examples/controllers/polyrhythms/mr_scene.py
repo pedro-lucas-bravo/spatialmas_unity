@@ -137,7 +137,8 @@ class SpatialMAS:
                             raise RuntimeError("Unsupported Companion bridge reply.")
                         self.bridge_linked = True
                         if not all(reply.params[i] for i in (1, 2, 4)):
-                            raise RuntimeError("In Companion, choose Use Polyrhythms settings, then reopen the bridge.")
+                            raise RuntimeError("In Companion, enable Head pose, Hand positions and pinch, "
+                                               "and Spatial audio, then reopen the bridge.")
                         acknowledged = True
                     elif (not self.companion and reply.address == "/test/alive/"
                           and reply.params == [self.reply_ip, self.reply_port, "OK"]):

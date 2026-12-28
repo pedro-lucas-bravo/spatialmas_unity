@@ -71,7 +71,7 @@ class CompanionTests(unittest.TestCase):
                 self.sock.recvfrom.side_effect = [
                     (_message("/bridge/ready", 1, *grants).dgram, BRIDGE)
                 ]
-                with self.assertRaisesRegex(RuntimeError, "Polyrhythms settings"):
+                with self.assertRaisesRegex(RuntimeError, "Head pose, Hand positions and pinch, and Spatial audio"):
                     scene.connect()
                 self.assertEqual([path for path, _, _ in self.sent()],
                                  ["/bridge/connect", "/bridge/stop"])

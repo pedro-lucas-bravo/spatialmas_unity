@@ -19,7 +19,7 @@ Use headphones during audio rehearsal so the laptop microphone hears your claps 
 Use this mode to keep the researcher's desktop panel, participant controls, hand monitoring and recording available during the task.
 
 1. Connect Companion to the headset. Confirm an empty **External OSC** scene and enable pose streaming in Unity. Use bare-hand tracking. Keep the headset level and look toward the intended board position.
-2. In **Controllers → External OSC**, choose **Use Polyrhythms settings** and **Allow & open bridge**. Head pose, basic hand positions and spatial audio are required. Individual joint data is optional and unnecessary for this exercise.
+2. In **Controllers → External OSC**, check **Head pose**, **Hand positions and pinch** and **Spatial audio** under **Program access**. Leave **Detailed hand joints** off. Choose **Allow & open bridge**.
 3. From this folder on the **same computer as Companion**, start within 90 seconds.
 
 ```sh
