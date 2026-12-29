@@ -1,4 +1,4 @@
-"""Companion bridge v2 client with v1 fallback. One IPv4 loopback socket."""
+"""Companion bridge v3 client with v2/v1 fallback. One IPv4 loopback socket."""
 
 import socket
 
@@ -32,6 +32,71 @@ def _pluck(agent, note, velocity, decay, volume, waveform, cutoff, visuals):
     return bundle.build().dgram
 
 
+class PauseControl:
+    """Accept absolute states from one bridge run. Acknowledge only after applying them."""
+
+    def __init__(self):
+        self.run = None
+        self.revision = 0
+        self.requested = False
+        self.local = False
+        self._serial = 0
+        self._owed = False
+        self._repeat = float("inf")
+
+    def ready(self, args):
+        if (not args or any(type(v) is not int for v in args) or args[0] not in (1, 2, 3)
+                or len(args) != (8 if args[0] == 3 else 5)
+                or any(v not in (0, 1) for v in args[1:5])):
+            raise RuntimeError("Unsupported Companion bridge reply. Check the bridge version.")
+        if args[0] == 3:
+            run, revision, paused = args[5:]
+            if run < 1 or revision < 1 or paused not in (0, 1) or self.run not in (None, run):
+                raise RuntimeError("Unsupported or changed Companion pause session.")
+            self.run = run
+            self.receive(args[5:])
+
+    def receive(self, args):
+        if self.run is None or len(args) != 3 or any(type(v) is not int for v in args):
+            return
+        run, revision, paused = args
+        if run != self.run or revision < self.revision or paused not in (0, 1):
+            return
+        if revision == self.revision and paused != self.requested:
+            return
+        self.revision = revision
+        self.requested = bool(paused)
+        self._owed = True  # A duplicate request can repair a lost reply.
+
+    def acknowledgement(self, now, local=False):
+        if self.run is None or (not self._owed and self.local == local and now < self._repeat):
+            return None
+        self._owed = False
+        self.local = local
+        self._serial += 1
+        self._repeat = now + 2.0  # Repair a lost local hold or release.
+        return message("/bridge/paused", self.run, self.revision, int(self.requested),
+                       self._serial, int(local)).dgram
+
+
+class MotionClock:
+    """Exclude holds from simulation time while network deadlines use wall elapsed time."""
+
+    def __init__(self):
+        self.since = None
+        self.excluded = 0.0
+
+    def update(self, now, paused):
+        if paused:
+            if self.since is None:
+                self.since = now
+            return self.since - self.excluded
+        if self.since is not None:
+            self.excluded += now - self.since
+            self.since = None
+        return now - self.excluded
+
+
 class ScenarioReporter:
     """Report only settings, never participant observations. Companion keeps these locally."""
 
@@ -57,7 +122,7 @@ class ScenarioReporter:
 class BridgeClient:
     """Subclass for one controller. Only the bridge may register with SpatialMAS."""
 
-    # Both protocol versions share the same four grants.
+    # All protocol versions share the same four grants.
     grants = ("Head pose", "Hand positions and pinch", "Detailed hand joints", "Spatial audio")
     required = ()
 
@@ -70,7 +135,8 @@ class BridgeClient:
         self.audio = False
         self._voices = {}
         self._reporter = None
-        self._version = 2
+        self.pause = PauseControl()
+        self._version = 3
         self._started = None
         self._next_send = 0.0
         self._last_ack = 0.0
@@ -86,32 +152,39 @@ class BridgeClient:
         self.sock.sendto(data, self.destination)
 
     def discard_backlog(self):
+        # Poses are undated. Pause requests have a run and revision, so a
+        # controller stall must not discard them along with stale hand input.
         for _ in range(512):
             try:
-                self.sock.recvfrom(2048)
+                data, peer = self.sock.recvfrom(2048)
             except (BlockingIOError, ConnectionResetError):
                 break
+            if self.linked and peer == self.destination and data.startswith(b"/bridge/pause\0"):
+                try:
+                    self.pause.receive(osc_message.OscMessage(data).params)
+                except (osc_message.ParseError, ParseError):
+                    continue
 
     def _reply(self, msg, now):
         address, args = msg.address, msg.params
         if address == "/bridge/ready":
-            if (len(args) != 5 or type(args[0]) is not int or args[0] not in (1, 2)
-                    or any(type(v) is not int or v not in (0, 1) for v in args[1:])):
-                raise RuntimeError("Unsupported Companion bridge reply. Check the bridge version.")
+            self.pause.ready(args)
             self.linked = True
             self._last_ack = now
-            granted = {name for name, flag in zip(self.grants, args[1:]) if flag}
+            granted = {name for name, flag in zip(self.grants, args[1:5]) if flag}
             if not granted.issuperset(self.required):
                 names = " and ".join(self.required)
                 raise RuntimeError(f"Reopen the bridge with {names} selected.")
             self.basic_hands, self.audio = bool(args[2]), bool(args[4])
-            if args[0] == 2 and self._reporter is None:
+            if args[0] >= 2 and self._reporter is None:
                 self._reporter = ScenarioReporter()
         elif address == "/error" and args and args[0] == "/bridge":
             raise RuntimeError("Companion rejected a request. Check the bridge's Rejected count and reason.")
         elif self.linked:
             if address == "/bridge/pong" and not args:
                 self._last_ack = now
+            elif address == "/bridge/pause":
+                self.pause.receive(args)
             else:
                 self.observe(address, args, now)
 
@@ -142,9 +215,14 @@ class BridgeClient:
         if now >= self._next_send:
             # Never register with SpatialMAS, even if the user accidentally chooses its port.
             pulse = message("/bridge/ping") if self.linked else message("/bridge/connect", self._version)
-            self._version = 1  # Older bridges ignore the v2 hello. Retry with v1.
+            self._version = max(1, self._version - 1)
             self._send(pulse.dgram)
             self._next_send = now + (1.0 if self.linked else 0.5)
+
+    def confirm_pause(self, now, local=False):
+        data = self.pause.acknowledgement(now, local)
+        if data is not None:
+            self._send(data)
 
     def describe(self, now, name, condition, parameters):
         if self.linked and self._reporter is not None:

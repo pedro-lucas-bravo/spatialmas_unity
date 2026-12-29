@@ -59,6 +59,7 @@ class SpatialMAS:
         self.companion = companion
         self.bridge_linked = False
         self.reporter = None
+        self.pause = None
         self.last_send = None
         self.reply_ip = reply_ip
         self.sock = None
@@ -114,7 +115,13 @@ class SpatialMAS:
             acknowledged = False
             deadline = time.monotonic() + 5.0
             next_hello = 0.0
-            version = 2
+            version = 3
+            if self.companion:
+                parent = str(Path(__file__).resolve().parents[1])
+                if parent not in sys.path:
+                    sys.path.insert(0, parent)
+                from companion_bridge import PauseControl, ScenarioReporter
+                self.pause = PauseControl()
             while time.monotonic() < deadline:
                 now = time.monotonic()
                 if not acknowledged and now >= next_hello:
@@ -122,7 +129,7 @@ class SpatialMAS:
                     # program as Unity's feedback destination.
                     if self.companion:
                         self._send(_message("/bridge/connect", version))
-                        version = 1  # Retry older Companion bridges without scenario reports.
+                        version = max(1, version - 1)
                     else:
                         self._send(_message("/connect", self.reply_ip, self.reply_port))
                     next_hello = now + 0.75
@@ -136,18 +143,16 @@ class SpatialMAS:
                     raise
                 for reply in replies:
                     if self.companion and reply.address == "/bridge/ready":
-                        if len(reply.params) != 5 or reply.params[0] not in (1, 2) or any(
-                                flag not in (0, 1) for flag in reply.params[1:]):
-                            raise RuntimeError("Unsupported Companion bridge reply.")
+                        self.pause.ready(reply.params)
                         self.bridge_linked = True
                         if not all(reply.params[i] for i in (1, 2, 4)):
                             raise RuntimeError("In Companion, enable Head pose, Hand positions and pinch, "
                                                "and Spatial audio, then reopen the bridge.")
-                        if reply.params[0] == 2 and self.reporter is None:
-                            sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-                            from companion_bridge import ScenarioReporter
+                        if reply.params[0] >= 2 and self.reporter is None:
                             self.reporter = ScenarioReporter()
                         acknowledged = True
+                    elif self.bridge_linked and reply.address == "/bridge/pause":
+                        self.pause.receive(reply.params)
                     elif (not self.companion and reply.address == "/test/alive/"
                           and reply.params == [self.reply_ip, self.reply_port, "OK"]):
                         acknowledged = True
@@ -165,6 +170,16 @@ class SpatialMAS:
         except Exception:
             self.close()
             raise
+
+    @property
+    def paused(self):
+        return self.bridge_linked and self.pause.requested
+
+    def confirm_pause(self, now):
+        if self.bridge_linked:
+            data = self.pause.acknowledgement(now)
+            if data is not None:
+                self.sock.sendto(data, self.destination)
 
     def describe(self, now, bpm, phase, level, clap_input):
         if self.bridge_linked and self.reporter is not None:
@@ -334,7 +349,9 @@ class SpatialMAS:
                 if self.companion and reply.address == "/error" and reply.params[:1] == ["/bridge"]:
                     reason = reply.params[1] if len(reply.params) > 1 else "Check the bridge in Companion."
                     raise RuntimeError(f"Companion rejected a command. {reason}")
-                if reply.address == "/xr/user/pose":
+                if self.bridge_linked and reply.address == "/bridge/pause":
+                    self.pause.receive(reply.params)
+                elif reply.address == "/xr/user/pose":
                     self.last_pose = now
                     self.hand_claps.head(reply.params, now)
                 elif reply.address == "/xr/hands/pose" and self.hand_claps.hand(reply.params, now):
@@ -365,6 +382,7 @@ class SpatialMAS:
             self.sock.close()
             self.sock = self.frame = None
             self.bridge_linked = False
+            self.pause = self.reporter = None
             self.last_send = None
             self.nodes.clear()
             self.cursors.clear()

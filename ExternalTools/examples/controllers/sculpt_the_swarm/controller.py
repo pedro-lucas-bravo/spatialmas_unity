@@ -6,7 +6,7 @@ import sys
 import time
 
 from bridge import Bridge
-from companion_bridge import MAX_VOICES, RELEASE_SECONDS
+from companion_bridge import MAX_VOICES, RELEASE_SECONDS, MotionClock
 from feedback import Condition, Feedback, light
 from sound import Cue, GestureSounds, tone
 from swarm import Settings, Swarm
@@ -20,7 +20,9 @@ class Controller:
         self.frame = None
         self.swarm = None
         self.hands = (None, None)
-        self.paused = False
+        self.local_paused = False
+        self._motion_clock = MotionClock()
+        self.motion_now = 0.0
         self.volume = 0.45
         self.muted = False
         self._selected = condition
@@ -33,6 +35,10 @@ class Controller:
         self._last_poll = None
         self._refresh_at = None
         self.status = "Connecting to Companion..."
+
+    @property
+    def paused(self):
+        return self.local_paused or self.bridge.pause.requested
 
     @property
     def condition(self):
@@ -91,7 +97,7 @@ class Controller:
         self._gestures = GestureSounds()
         self._gestures.update(now, self.bridge.tracking.hands(now), self.swarm.positions)
         self.bridge.create(self.swarm.positions)
-        self._last_move = now
+        self._last_move = self._motion_clock.update(now, False)
         return True
 
     def tick(self, now):
@@ -101,6 +107,8 @@ class Controller:
             link.discard_backlog()
         self._last_poll = now
         link.poll(now)
+        resuming = self._motion_clock.since is not None and not self.paused
+        self.motion_now = self._motion_clock.update(now, self.paused)
         if not link.linked:
             return
         if self.condition.audio and not link.audio:
@@ -116,6 +124,17 @@ class Controller:
             "Motion": "Paused" if self.paused else "Running" if ready else "Waiting for hands",
             "Hand contact": "Roots and tips" if link.basic_hands else "Fingertips",
         })
+        if self.paused:
+            # Observe held gestures without issuing cues or moving the simulation.
+            if self.swarm is not None:
+                self._gestures.update(now, self.hands, self.swarm.positions)
+            self._clear_feedback()
+            self.status = ("Paused by SpatialMAS. Resume from Companion or the headset."
+                           if link.pause.requested else "Motion paused here. Use Resume motion.")
+            self._last_move = self.motion_now
+            link.confirm_pause(now, self.local_paused)
+            return
+        link.confirm_pause(now)
         if self.swarm is None:
             if frame is None:
                 self.status = "Look ahead. Check Head pose and pose streaming in SpatialMAS."
@@ -127,7 +146,8 @@ class Controller:
             self.frame = frame
             self.swarm = Swarm(frame.center)
             link.create(self.swarm.positions)
-            self.started = self._last_move = now
+            self.started = self.motion_now
+            self._last_move = self.motion_now
             self._refresh_at = now + 0.2
 
         if self._refresh_at is not None and now >= self._refresh_at:
@@ -135,27 +155,19 @@ class Controller:
             link.create(self.swarm.positions)
             self._refresh_at = None
 
-        # Keep tracking contact while paused or silent so enabling a channel never
-        # replays a held pinch or a brush that happened in the previous condition.
         cues = self._gestures.update(now, self.hands, self.swarm.positions)
-        if self.paused:
-            self._clear_feedback()
-            self.status = "Motion paused. Companion still controls recording."
-            self._last_move = now
-            return
-
-        self._respond(cues, now)
+        self._respond(() if resuming else cues, now)
         if not tracking.streaming(now):
             self.status = "Joint stream stale. Releasing the swarm."
         elif not any(self.hands):
             self.status = "Fingertips lost. Show your hands to the headset."
         else:
             self.status = "Live · Pinch to gather. Use both hands to stretch."
-        dt = now - self._last_move
+        dt = self.motion_now - self._last_move
         if dt >= 1 / 60:
             self.swarm.step(dt, *self.hands, self.settings)
             link.move(self.swarm.positions)
-            self._last_move = now
+            self._last_move = self.motion_now
 
 
 def run_headless(controller, duration):
@@ -173,9 +185,9 @@ def run_headless(controller, duration):
         if controller.status != previous:
             print(controller.status.replace(" · ", " - "), flush=True)
             previous = controller.status
-        if controller.started is None and now - waiting_since > 30:
+        if controller.started is None and controller.motion_now - waiting_since > 30:
             raise TimeoutError("No usable starting pose and hand within 30 seconds.")
-        if duration and controller.started is not None and now - controller.started >= duration:
+        if duration and controller.started is not None and controller.motion_now - controller.started >= duration:
             return
         time.sleep(max(0.001, 1 / 60 - (time.monotonic() - now)))
 

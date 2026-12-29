@@ -11,7 +11,7 @@ from pythonosc import osc_bundle_builder
 
 # Keep the examples runnable as plain files without installing a package.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from companion_bridge import BridgeClient, HOST, message
+from companion_bridge import HOST, BridgeClient, MotionClock, message
 
 
 VOICES = (("ffdf00", 62), ("508cff", 65), ("ff4848", 69))
@@ -83,6 +83,8 @@ class SoundOrbits(BridgeClient):
         self.started = None
         self.active = None
         self.last_tick = None
+        self.motion = MotionClock()
+        self.interrupted_beat = None
 
     def observe(self, address, args, now):
         if address != "/xr/user/pose":
@@ -108,6 +110,8 @@ class SoundOrbits(BridgeClient):
     def _animate(self, seconds, now):
         self._send(self.orbit.positions(SPHERES, seconds).dgram)
         event = pulse(seconds)
+        if event and event[0] == self.interrupted_beat:
+            return
         if self.active and (event is None or self.active[0] != event[0]):
             self.release()
             self._halo(self.active[1])
@@ -126,23 +130,33 @@ class SoundOrbits(BridgeClient):
         self.poll(now)
         if not self.linked:
             return True
+        motion_now = self.motion.update(now, self.pause.requested)
         if self.link_time is None:
-            self.link_time = now
+            self.link_time = motion_now
         self.describe(now, "Sound Orbits", "Spatial audio", {
             "Duration": f"{DURATION:g} s", "Orbit period": f"{TURN:g} s",
             "Beat interval": f"{BEAT:g} s", "Moving spheres": len(SPHERES),
         })
+        if self.pause.requested:
+            if self.active:
+                self.interrupted_beat = self.active[0]
+                self.release()
+                self._halo(self.active[1])
+                self.active = None
+            self.confirm_pause(now)
+            return True
+        self.confirm_pause(now)
         if self.started is None:
             if self.orbit is None:
-                if now - self.link_time > 3:
+                if motion_now - self.link_time > 3:
                     raise TimeoutError("No usable head pose. Look level, check pose streaming and try again.")
                 return True
             self._create(SPHERES, 70.0, [colour for colour, _ in VOICES])
             self._create(GUIDES, 5.0, ["829486"] * len(GUIDES))
-            self.started = now
+            self.started = motion_now
         if now - self.last_pose > 3:
             raise TimeoutError("Head pose lost. Check the headset and network.")
-        seconds = now - self.started
+        seconds = motion_now - self.started
         if seconds >= DURATION:
             return False
         self._animate(seconds, now)
@@ -155,9 +169,10 @@ def run(port):
     try:
         while True:
             now = time.monotonic()
+            waiting = link.started is None
             if not link.tick(now):
                 break
-            if link.started == now:
+            if waiting and link.started is not None:
                 print("Sound Orbits running for 12 seconds. Press Ctrl+C to stop early.", flush=True)
             time.sleep(max(0.001, FRAME - (time.monotonic() - now)))
     finally:

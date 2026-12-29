@@ -72,7 +72,7 @@ class ControllerTests(unittest.TestCase):
         self.tick(0.02, _message("/bridge/ready", *READY))
         self.tick(0.04, _message("/xr/user/pose", *HEAD))
         self.assertIsNone(self.controller.swarm)
-        self.assertEqual([(m.address, m.params) for m in self.sent()], [("/bridge/connect", [2])])
+        self.assertEqual([(m.address, m.params) for m in self.sent()], [("/bridge/connect", [3])])
         self.tick(0.06, _message(RIGHT, *sample(2)))
         self.assertEqual(self.controller.frame.center, (0, 1360, 480))
         scene = self.sent()
@@ -123,8 +123,9 @@ class ControllerTests(unittest.TestCase):
 
     def test_v1_fallback_does_not_send_controller_metadata(self):
         self.tick(0.51)
-        self.assertEqual([m.params for m in self.sent()], [[2], [1]])
-        self.tick(0.55, _message("/bridge/ready", *READY),
+        self.tick(1.02)
+        self.assertEqual([m.params for m in self.sent()], [[3], [2], [1]])
+        self.tick(1.05, _message("/bridge/ready", *READY),
                   _message("/xr/user/pose", *HEAD), _message(LEFT, *sample(1)))
         self.assertFalse(any(m.address == "/bridge/scenario" for m in self.sent()))
 
@@ -159,9 +160,72 @@ class ControllerTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "rejected"):
             self.tick(0.04, _message("/error", "/bridge", "Unknown command"))
 
+    def test_remote_pause_clears_cues_before_ack_and_excludes_time_in_all_conditions(self):
+        for condition in Condition:
+            with self.subTest(condition=condition):
+                self.sock.sendto.reset_mock()
+                with patch("companion_bridge.socket.socket", return_value=self.sock):
+                    self.bridge = Bridge(PEER[1])
+                self.controller = Controller(self.bridge, condition)
+                self.tick(0.0, _message("/bridge/ready", 3, 1, 1, 1, 1, 8080, 4, 0),
+                          _message("/xr/user/pose", *HEAD), _message(LEFT, *sample(1)))
+                self.sent()
+                pause = _message("/bridge/pause", 8080, 5, 1)
+                self.tick(0.05, pause)
+                stopped = self.sent()
+                self.assertEqual(stopped[-1].address, "/bridge/paused")
+                self.assertEqual(stopped[-1].params, [8080, 5, 1, 2, 0])
+                self.assertFalse(self.controller.lights)
+                self.assertFalse(self.controller.audible)
+                original = self.controller.swarm.positions.copy()
+                self.tick(0.10, pause, _message("/bridge/pause", 8080, 4, 0),
+                          _message("/bridge/pause", 999, 6, 0))
+                replies = self.sent()
+                self.assertEqual([m.address for m in replies], ["/bridge/scenario", "/bridge/paused"])
+                self.assertIn("Paused", replies[0].params)
+                self.assertEqual(replies[1].params, [8080, 5, 1, 3, 0])
+                for step in range(1, 71):
+                    self.tick(0.10 + step / 10, _message("/bridge/pong"), _message(LEFT, *sample(step + 1)))
+                self.assertAlmostEqual(self.controller.motion_now, 0.05)
+                self.assertEqual(self.controller.swarm.positions, original)
+                self.assertTrue(all(m.address.startswith("/bridge/") for m in self.sent()))
+                self.tick(7.15, _message("/bridge/pause", 8080, 6, 0), _message(LEFT, *sample(72)))
+                self.assertAlmostEqual(self.controller.motion_now, 0.05)
+                self.assertFalse(self.controller.paused)
+                self.assertEqual(self.controller.swarm.positions, original)
+                self.assertFalse(any(m.address.endswith("/note") for m in self.sent()))
+                self.bridge.close()
+
+    def test_initial_pause_waits_for_resume_and_preserves_a_local_hold(self):
+        self.tick(0.01, _message("/bridge/ready", 3, 1, 1, 1, 1, 77, 10, 1),
+                  _message("/xr/user/pose", *HEAD), _message(LEFT, *sample(1)))
+        self.assertIsNone(self.controller.swarm)
+        self.assertEqual(self.sent()[-1].params, [77, 10, 1, 1, 0])
+        self.tick(0.05, _message("/bridge/pause", 77, 11, 0))
+        self.assertIsNotNone(self.controller.swarm)
+        self.sent()
+        self.controller.local_paused = True
+        self.tick(0.08)
+        self.assertEqual(self.sent()[-1].params, [77, 11, 0, 3, 1])
+        self.tick(0.10, _message("/bridge/pause", 77, 12, 1))
+        self.tick(0.14, _message("/bridge/pause", 77, 13, 0))
+        self.assertTrue(self.controller.paused)
+        self.assertEqual(self.sent()[-1].params, [77, 13, 0, 5, 1])
+        self.controller.local_paused = False
+        self.tick(0.18)
+        self.assertFalse(self.controller.paused)
+        self.assertIn([77, 13, 0, 6, 0], [m.params for m in self.sent()])
+
+    def test_old_bridges_never_grant_remote_pause(self):
+        self.start()
+        self.sent()
+        self.tick(0.08, _message("/bridge/pause", 77, 10, 1))
+        self.assertFalse(self.controller.paused)
+        self.assertNotIn("/bridge/paused", [m.address for m in self.sent()])
+
     def test_pause_stops_motion_but_not_heartbeat_and_no_silent_reconnect(self):
         self.start()
-        self.controller.paused = True
+        self.controller.local_paused = True
         self.tick(0.25)  # one-time setup redundancy
         self.sent()
         initial = self.controller.swarm.positions.copy()
@@ -170,8 +234,10 @@ class ControllerTests(unittest.TestCase):
         self.assertFalse(self.controller.recenter(1.1))
         self.assertEqual(initial, self.controller.swarm.positions)
         self.tick(1.12, _message("/bridge/pong"))
-        self.controller.paused = False
+        self.controller.local_paused = False
         self.tick(1.15)
+        self.assertEqual(initial, self.controller.swarm.positions)
+        self.tick(1.17)
         self.assertNotEqual(initial, self.controller.swarm.positions)
         self.assertEqual(self.controller.hands, (None, None))
         self.tick(4.0)
@@ -186,6 +252,21 @@ class ControllerTests(unittest.TestCase):
         self.assertTrue(self.controller.recenter(0.08))
         self.assertEqual(self.controller.swarm.center, (220, 1360, 480))
         self.assertFalse(self.controller.recenter(0.3))
+
+    def test_laptop_stall_keeps_versioned_pause_but_discards_pose_backlog(self):
+        self.tick(0.01, _message("/bridge/ready", 3, 1, 1, 1, 1, 77, 10, 0),
+                  _message("/xr/user/pose", *HEAD), _message(LEFT, *sample(1)))
+        self.sent()
+        self.sock.recvfrom.side_effect = [
+            (_message(LEFT, *sample(2)).dgram, PEER),
+            (_message("/bridge/pause", 77, 11, 1).dgram, PEER),
+            (_message("/bridge/pause", 77, 12, 0).dgram, (HOST, 9090)),
+            BlockingIOError(), BlockingIOError(),
+        ]
+        self.controller.tick(1.0)
+        self.assertEqual(self.controller.hands, (None, None))
+        self.assertTrue(self.controller.paused)
+        self.assertEqual(self.sent()[-1].params, [77, 11, 1, 2, 0])
 
     def test_laptop_stall_discards_queued_input_and_releases_pinch(self):
         self.start()
@@ -362,13 +443,13 @@ class ControllerTests(unittest.TestCase):
         self.assertAlmostEqual(params[16], 0.09)
         self.assertFalse(any(m.address.endswith(("/mute", "/add/id")) for m in commands))
         active = list(self.controller.lights)
-        self.controller.paused = True
+        self.controller.local_paused = True
         self.tick(0.04)
         stopped = self.sent()
         self.assertEqual([m.params for m in stopped[:2]], [[agent, 0, note, 0], [agent, 16, 0.0]])
         self.assert_restored(stopped[2:], active)
         self.assertFalse(self.controller.lights)
-        self.controller.paused = False
+        self.controller.local_paused = False
         self.tick(0.07)
         self.assertFalse(any(m.address.startswith("/agents/audio/") for m in self.sent()))
         self.controller.test_sound(0.08)

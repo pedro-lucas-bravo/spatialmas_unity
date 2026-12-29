@@ -145,7 +145,8 @@ class Panel:
             slider.set(1.0)
 
     def toggle(self):
-        self.controller.paused = not self.controller.paused
+        if not self.controller.bridge.pause.requested:
+            self.controller.local_paused = not self.controller.local_paused
 
     def select(self, condition):
         self.controller.select_condition(condition)
@@ -178,8 +179,9 @@ class Panel:
         else:
             level = "Off" if c.bridge.audio else "Not granted"
         self.level.configure(text=level)
-        self.pause.configure(text="Resume motion" if c.paused else "Pause motion",
-                             state="normal" if c.swarm else "disabled")
+        remote = c.bridge.pause.requested
+        self.pause.configure(text="Paused remotely" if remote else "Resume motion" if c.local_paused else "Pause motion",
+                             state="normal" if c.swarm and not remote else "disabled")
         can_center = c.swarm and not c.paused and c.bridge.tracking.frame(now)
         self.center.configure(state="normal" if can_center else "disabled")
         for side, label, hand in zip(("Left", "Right"), self.sides, c.hands):

@@ -79,6 +79,8 @@ class Controller:
         self.enabled = {n: n in (2, 3) for n in LAYERS}
         self.flashes = dict.fromkeys(LAYERS, 0.0)
         self.last_clap = float("-inf")
+        self.paused_at = None
+        self.accept_after = float("-inf")
         self.claps = 0
         self.error = None
 
@@ -169,7 +171,7 @@ class Controller:
         self.flashes[n] = 0
 
     def change_tempo(self, value):
-        if self.engine.state == "preview" and self.lead_clock is None:
+        if self.paused_at is None and self.engine.state == "preview" and self.lead_clock is None:
             self.engine.set_tempo(int(value), self.clock())
             self.tempo_label.configure(text=f"{value} BPM · cycles per minute")
 
@@ -179,6 +181,8 @@ class Controller:
         self.flashes = dict.fromkeys(LAYERS, 0.0)
 
     def action_clicked(self):
+        if self.paused_at is not None:
+            return
         now = self.clock()
         if self.engine.state == "preview" and self.lead_clock is None:
             self.results.delete(*self.results.get_children())
@@ -222,16 +226,65 @@ class Controller:
         if self.scene:
             self.scene.show_status("trial")
 
+    def hold(self, now):
+        """Continue receiving live input but freeze all task clocks, scores and cues."""
+        if self.scene is None or not self.scene.bridge_linked:
+            return False
+        if self.scene.paused and self.paused_at is None:
+            self.paused_at = now
+            self.clear_notes()
+            self.last_clap = float("-inf")
+            self._previous_status = self.status.cget("text")
+            self.status.configure(text="Paused by SpatialMAS. Resume from Companion or the headset.")
+            self.input_hint.configure(text="Claps during the pause are excluded.")
+            for control in [self.action, self.slider, *self.buttons.values()]:
+                control.configure(state="disabled")
+            transport = self.lead_clock or self.engine
+            self.board.draw(transport.phase(now), self.enabled, self.flashes, False, now)
+        elif not self.scene.paused and self.paused_at is not None:
+            delay = now - self.paused_at
+            self.engine.delay(delay)
+            if self.lead_clock is not None:
+                self.lead_clock.delay(delay)
+            if self.deadline is not None:
+                self.deadline += delay
+            self.accept_after = now
+            self.paused_at = None
+            self.next_display = now
+            self.status.configure(text=self._previous_status)
+            self.input_hint.configure(text=self.input_error or "")
+            self.action.configure(state="disabled" if self.input_error else "normal")
+            if self.engine.state == "preview" and self.lead_clock is None:
+                self.slider.configure(state="normal")
+            for control in self.buttons.values():
+                control.configure(state="normal")
+        self.scene.confirm_pause(now)
+        return self.paused_at is not None
+
+    def report_settings(self, now):
+        if self.scene:
+            self.scene.describe(now, self.engine.bpm, "countdown" if self.lead_clock else self.engine.state,
+                                self.target if self.lead_clock else self.engine.level,
+                                "Unavailable" if self.input_error else "Microphone" if self.microphone else "Hands")
+
     def pulse(self):
         now = self.clock()
         hand_claps = self.output.tick(now) if self.output is not None else ()
+        claps = self.microphone.poll() if self.microphone else (hand_claps or ())
+        if self.hold(now):
+            self.report_settings(now)
+            self.pulse_job = self.root.after(4, self.pulse)
+            return
         self.start_trial_if_due(now)
         if self.engine.state == "feedback" and self.lead_clock is None and now >= self.deadline:
             self.count_in(now, self.engine.level + 1)
 
-        claps = self.microphone.poll() if self.microphone else (hand_claps or ())
         if not self.input_error:
             for onset in claps:
+                # The microphone reports an onset only after its decay. The
+                # first sample returned after resume can still be from a hold.
+                if onset <= self.accept_after:
+                    continue
                 self.last_clap = onset
                 if self.lead_clock is None and self.engine.tap(onset):
                     self.claps += 1
@@ -239,10 +292,7 @@ class Controller:
         transport = self.lead_clock or self.engine
         previous_state = transport.state
         events = transport.tick(now)
-        if self.scene:
-            self.scene.describe(now, self.engine.bpm, "countdown" if self.lead_clock else self.engine.state,
-                                self.target if self.lead_clock else self.engine.level,
-                                "Unavailable" if self.input_error else "Microphone" if self.microphone else "Hands")
+        self.report_settings(now)
         if previous_state == "trial" and transport.state != "trial":
             score = transport.scores[-1]
             self.clear_notes()

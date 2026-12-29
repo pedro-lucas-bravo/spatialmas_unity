@@ -31,6 +31,20 @@ class ClockTests(unittest.TestCase):
 
 
 class TrialTests(unittest.TestCase):
+    def test_a_hold_preserves_phase_and_previous_taps_without_catch_up(self):
+        engine = RhythmEngine(0)
+        engine.start(1)
+        engine.tick(1.0)
+        engine.tap(1.0)
+        phase = engine.phase(1.1)
+        engine.delay(60.0)
+        self.assertAlmostEqual(engine.phase(61.1), phase)
+        self.assertEqual(engine.tick(61.1), [])
+        self.assertAlmostEqual(engine.remaining(61.1), 19.9)
+        self.assertTrue(engine.tap(61.5))
+        engine.tick(81.0)
+        self.assertEqual((engine.scores[0].hits, engine.scores[0].taps), (2, 2))
+
     def test_late_microphone_confirmation_uses_capture_time_and_stops_music_at_20s(self):
         engine = RhythmEngine(0, settle_seconds=0.12)
         engine.set_tempo(160, 0)

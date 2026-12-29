@@ -112,6 +112,23 @@ class BridgeTests(unittest.TestCase):
         self.link.close()
         self.assertEqual([m.address for m in self.sent()], [SYNTH + "note", SYNTH + "param_val", "/bridge/stop"])
 
+    def test_remote_pause_stops_the_pulse_and_preserves_all_24_onsets(self):
+        self.tick(0.0, message("/bridge/ready", 3, 1, 0, 0, 1, 700, 9, 0), POSE)
+        self.tick(0.1, message("/bridge/pause", 700, 10, 1))
+        packets = self.sent()
+        self.assertEqual(packets[-1].params, [700, 10, 1, 2, 0])
+        self.assertEqual(packets[-2].address, "/world/agents/radius/id")
+        self.assertEqual(packets[-2].params[1:3], [0, 0])
+        for step in range(2, 161):
+            self.assertTrue(self.tick(step / 10, message("/bridge/pong"), POSE))
+        self.assertTrue(all(m.address.startswith("/bridge/") for m in self.sent()))
+        self.tick(16.1, message("/bridge/pause", 700, 11, 0))
+        for step in range(162, 280):
+            self.assertTrue(self.tick(step / 10, message("/bridge/pong"), POSE))
+        self.assertFalse(self.tick(28.01))
+        notes = [m.params[-1] for m in packets + self.sent() if m.address == SYNTH + "note"]
+        self.assertEqual(notes, [72, 0] * 24)
+
     def test_stop_at_twelve_seconds_even_after_turning_head(self):
         self.tick(0.0, READY, POSE)
         for step in range(1, 120):

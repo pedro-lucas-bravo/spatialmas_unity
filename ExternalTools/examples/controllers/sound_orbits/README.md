@@ -4,7 +4,7 @@ Three coloured spheres circle a ring of 24 guide dots. Each sphere takes a turn 
 
 This is a standalone **External OSC** example. Companion keeps the headset connection, monitoring and recording controls. The program runs on the same computer as Companion and requires only **Head pose** and **Spatial audio**. No hand stream, direct handover or headset update is needed for a compatible setup.
 
-With Companion bridge version 2, **Session** displays **Sound Orbits** and the **Spatial audio** condition while the program is linked. The controller reports the duration, orbit period, beat interval and number of moving spheres. If recording, start and stop it separately in Companion. Automatic retrieval keeps these settings in a local JSON file beside the original ZIP. Version 1 bridges still run the example without these reports.
+With Companion bridge version 2 or later, **Session** displays **Sound Orbits** and the **Spatial audio** condition while the program is linked. The controller reports the duration, orbit period, beat interval and number of moving spheres. If recording, start and stop it separately in Companion. Automatic retrieval keeps these settings in a local JSON file beside the original ZIP. Version 1 bridges still run the example without these reports.
 
 ## Prepare and preview
 
@@ -31,7 +31,13 @@ The optional preview needs Tk. It displays a silent view of the orbit, opens no 
 5. Verify **Program linked**, then check the scene and sound in the headset. The ring has a radius of 24 cm. Its centre starts 70 cm ahead of the participant and 20 cm below the initial head position. The moving spheres are 7 cm across. A different sphere plays every half second.
 6. Let the program finish or press Ctrl+C. **Stop bridge** in Companion can also end the run. Confirm the objects disappear. The bridge requests cleanup only for this run's objects. UDP cannot guarantee delivery. Stop any recording separately and use **Library** to retrieve the ZIP.
 
-To run again, check the scene and reopen the bridge. If you want recordings that include the start of the motion, open the bridge first and confirm recording in Companion before starting the script. While the program is running, **Pause** in Companion mutes the current agents. The external clock continues.
+To run again, check the scene and reopen the bridge. If you want recordings that include the start of the motion, open the bridge first and confirm recording in Companion before starting the script.
+
+## Pause during a recording
+
+With bridge version 3, choose **Pause** in Companion or pause from the headset. The three spheres stay in place, the current note ends and its halo clears. Wait for **Scenario paused**. **Resume** continues from the same point in the orbit without replaying an interrupted note or catching up on missed beats. The two rotations take 12 seconds of active time, so a five-second pause makes the run last about 17 seconds.
+
+Head pose feedback and recording continue. Check the **Session timeline** for the pause, resume and controller confirmations. If a confirmation is missing, use **Retry** in Companion. This example tries version 3 first, then 2 and 1 for older bridges. With an older link, SpatialMAS can mute agents while the external clock keeps running.
 
 ## Troubleshooting
 

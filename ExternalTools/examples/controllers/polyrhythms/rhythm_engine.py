@@ -71,6 +71,10 @@ class RhythmEngine:
         self.state = "trial"
         self._reset_clock(now)
 
+    def delay(self, seconds):
+        """Move the clock past a hold. Already recorded taps are relative to this origin."""
+        self._origin += seconds
+
     def remaining(self, now):
         if self.state != "trial":
             return 0.0

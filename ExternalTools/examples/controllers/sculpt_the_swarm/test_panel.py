@@ -5,6 +5,7 @@ import unittest
 from unittest.mock import Mock
 
 from bridge import REST
+from companion_bridge import PauseControl
 from controller import Controller
 from feedback import Condition
 from swarm import Settings
@@ -28,7 +29,7 @@ class PanelTests(unittest.TestCase):
     def test_live_controls_and_preview(self):
         from panel import Panel
 
-        bridge = Mock(linked=True, audio=False, destination=("127.0.0.1", 7010), tracking=Tracking())
+        bridge = Mock(linked=True, pause=PauseControl(), audio=False, destination=("127.0.0.1", 7010), tracking=Tracking())
         c = Controller(bridge)
         ui = Panel(self.root, c)
         self.assertEqual(ui.pause["state"], "disabled")
@@ -68,6 +69,13 @@ class PanelTests(unittest.TestCase):
         ui.render(now)
         self.assertTrue(c.paused)
         self.assertEqual(ui.center["state"], "disabled")
+        bridge.pause.requested = True
+        ui.render(now)
+        self.assertEqual(ui.pause["state"], "disabled")
+        ui.pause.invoke()
+        bridge.pause.requested = False
+        ui.render(now)
+        self.assertTrue(c.local_paused)
         ui.pause.invoke()
         self.assertFalse(c.paused)
         c.tick(now + 0.2)
@@ -78,7 +86,7 @@ class PanelTests(unittest.TestCase):
     def test_condition_picker_gates_sound_and_preview_tracks_the_source(self):
         from panel import Panel
 
-        bridge = Mock(linked=False, audio=True, destination=("127.0.0.1", 7010), tracking=Tracking())
+        bridge = Mock(linked=False, pause=PauseControl(), audio=True, destination=("127.0.0.1", 7010), tracking=Tracking())
         c = Controller(bridge)
         ui = Panel(self.root, c)
         self.assertEqual(ui.selection.get(), "")
