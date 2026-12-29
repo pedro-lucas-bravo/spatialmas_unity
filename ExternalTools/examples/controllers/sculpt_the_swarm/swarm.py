@@ -3,7 +3,6 @@
 import math
 from dataclasses import dataclass
 
-
 Vec3 = tuple[float, float, float]
 COUNT = 40
 MAX_SPEED = 1450.0  # mm per simulation second
@@ -14,6 +13,8 @@ class Hand:
     position: Vec3
     pinching: bool
     root: Vec3 | None = None
+    # First sample of uninterrupted tracking. Only the gesture detector uses it.
+    segment: int = 0
 
     def closest_point(self, point: Vec3) -> Vec3:
         """Open hand contact extends from the hand root to the index tip."""

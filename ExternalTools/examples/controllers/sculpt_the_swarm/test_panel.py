@@ -4,7 +4,9 @@ import time
 import unittest
 from unittest.mock import Mock
 
+from bridge import REST
 from controller import Controller
+from feedback import Condition
 from swarm import Settings
 from test_tracking import sample
 from tracking import LEFT, Tracking
@@ -38,8 +40,13 @@ class PanelTests(unittest.TestCase):
         self.assertEqual(ui.center["state"], "normal")
         self.assertEqual(ui.level["text"], "Not granted")
         self.assertEqual(ui.play["state"], "disabled")
+        self.assertEqual(ui.selection.get(), "visual")
+        self.assertEqual(list(ui.choices), list(Condition))
+        for condition, choice in ui.choices.items():
+            self.assertEqual(choice.instate(["disabled"]), condition.audio)
         bridge.audio = True
         ui.render(now)
+        self.assertEqual(ui.selection.get(), "audiovisual")
         ui.volume.set(20)
         ui.play.invoke()
         self.assertEqual(bridge.play.call_args.args[1], 0.20)
@@ -67,3 +74,31 @@ class PanelTests(unittest.TestCase):
         ui.render(now + 0.2)
         self.assertEqual(ui.canvas.itemcget(ui.rings[0], "state"), "hidden")
         self.assertEqual(ui.center["state"], "disabled")
+
+    def test_condition_picker_gates_sound_and_preview_tracks_the_source(self):
+        from panel import Panel
+
+        bridge = Mock(linked=False, audio=True, destination=("127.0.0.1", 7010), tracking=Tracking())
+        c = Controller(bridge)
+        ui = Panel(self.root, c)
+        self.assertEqual(ui.selection.get(), "")
+        self.assertTrue(all(choice.instate(["disabled"]) for choice in ui.choices.values()))
+        bridge.linked = True
+        now = time.monotonic()
+        bridge.tracking.observe("/xr/user/pose", (0, 1500, 0, 0, 0, 0, 1), now)
+        bridge.tracking.observe(LEFT, sample(1), now)
+        c.tick(now)
+        ui.render(now)
+        agent = bridge.play.call_args.args[0].agent
+        dot = ui.dots[agent - 1]
+        self.assertEqual(ui.canvas.itemcget(dot, "fill"), "#" + c.lights[agent].core)
+        self.assertNotEqual(c.lights[agent].core, REST[agent].core)
+        self.assertEqual(ui.canvas.itemcget(ui.halos[agent - 1], "state"), "normal")
+        for condition, choice in ui.choices.items():
+            choice.invoke()
+            self.assertEqual(ui.selection.get(), condition.value)
+            self.assertEqual(c.condition, condition)
+            self.assertEqual(ui.canvas.itemcget(dot, "fill"), "#" + REST[agent].core)
+            self.assertEqual(ui.play["state"], "normal" if condition.audio else "disabled")
+            self.assertEqual(ui.volume.instate(["disabled"]), not condition.audio)
+            self.assertEqual(ui.level["text"], "45%" if condition.audio else "Off")

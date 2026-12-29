@@ -7,6 +7,8 @@ from pythonosc.parsing.osc_types import ParseError
 
 HOST = "127.0.0.1"
 SYNTH = "/agents/audio/synth/"
+MAX_VOICES = 4
+RELEASE_SECONDS = 0.025
 
 
 def message(address, *args):
@@ -16,14 +18,16 @@ def message(address, *args):
     return builder.build()
 
 
-def _pluck(agent, note, velocity, decay, volume):
+def _pluck(agent, note, velocity, decay, volume, waveform, cutoff, visuals):
     # Every sphere already has a spatial synth. Never unmute a paused scene.
     # Keep envelope and trigger together: a lost note-off cannot sustain a tone.
     bundle = osc_bundle_builder.OscBundleBuilder(osc_bundle_builder.IMMEDIATELY)
-    controls = ((1, 0.0), (16, 0.20 * volume), (82, 0.008), (83, decay),
-                (85, 0.0), (17, 0.025), (93, 4500.0), (18, 0.707), (19, 0.0))
+    controls = ((1, waveform), (16, 0.20 * volume), (82, 0.008), (83, decay),
+                (85, 0.0), (17, RELEASE_SECONDS), (93, cutoff), (18, 0.707), (19, 0.0))
     for cc, value in controls:
         bundle.add_content(message(SYNTH + "param_val", agent, cc, value))
+    for visual in visuals:
+        bundle.add_content(visual)
     bundle.add_content(message(SYNTH + "note", agent, 0, note, velocity))
     return bundle.build().dgram
 
@@ -119,24 +123,26 @@ class BridgeClient:
         """Read controller-specific feedback only after the grant check."""
         raise NotImplementedError
 
-    def release(self, now=float("inf")):
-        """End due voices, or all current voices on pause, mute or shutdown."""
+    def release(self, now=float("inf"), *, interrupt=()):
+        """End due or interrupted voices, or all voices on pause, mute or shutdown."""
         for agent, (note, deadline) in list(self._voices.items()):
-            if now >= deadline:
+            if now >= deadline or agent in interrupt:
                 bundle = osc_bundle_builder.OscBundleBuilder(osc_bundle_builder.IMMEDIATELY)
                 bundle.add_content(message(SYNTH + "note", agent, 0, note, 0))
                 bundle.add_content(message(SYNTH + "param_val", agent, 16, 0.0))
                 self._send(bundle.build().dgram)
                 del self._voices[agent]
 
-    def play_note(self, agent, note, velocity, decay, volume, now):
+    def play_note(self, agent, note, velocity, decay, volume, now, *,
+                  waveform=0.0, cutoff=4500.0, visuals=()):
         """Play a short, self-decaying cue through an existing sphere's synth."""
         if not self.linked or not self.audio or not 0 < volume <= 1:
-            return
-        if agent not in self._voices and len(self._voices) >= 4:
-            return
-        self._send(_pluck(agent, note, velocity, decay, volume))
-        self._voices[agent] = (note, now + decay + 0.025)
+            return False
+        if agent not in self._voices and len(self._voices) >= MAX_VOICES:
+            return False
+        self._send(_pluck(agent, note, velocity, decay, volume, waveform, cutoff, visuals))
+        self._voices[agent] = (note, now + decay + RELEASE_SECONDS)
+        return True
 
     def close(self):
         try:

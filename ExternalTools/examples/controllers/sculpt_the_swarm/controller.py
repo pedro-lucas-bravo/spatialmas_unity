@@ -6,13 +6,15 @@ import sys
 import time
 
 from bridge import Bridge
-from sound import Cue, GestureSounds
+from companion_bridge import MAX_VOICES, RELEASE_SECONDS
+from feedback import Condition, Feedback, light
+from sound import Cue, GestureSounds, tone
 from swarm import Settings, Swarm
 from tracking import FRESH
 
 
 class Controller:
-    def __init__(self, bridge):
+    def __init__(self, bridge, condition=None):
         self.bridge = bridge
         self.settings = Settings()
         self.frame = None
@@ -21,7 +23,10 @@ class Controller:
         self.paused = False
         self.volume = 0.45
         self.muted = False
-        self._sounds = GestureSounds()
+        self._selected = condition
+        self._gestures = GestureSounds()
+        self._feedback = Feedback(MAX_VOICES, RELEASE_SECONDS)
+        self.lights = {}
         self._last_test = -math.inf
         self.started = None
         self._last_move = None
@@ -30,15 +35,49 @@ class Controller:
         self.status = "Connecting to Companion..."
 
     @property
+    def condition(self):
+        if self._selected is not None:
+            return self._selected
+        return Condition.AUDIOVISUAL if self.bridge.audio else Condition.VISUAL
+
+    def select_condition(self, condition):
+        if not self.bridge.linked or (condition.audio and not self.bridge.audio):
+            return False
+        if self.condition != condition:
+            self._clear_feedback()
+        self._selected = condition
+        return True
+
+    def _clear_feedback(self):
+        self.bridge.release()
+        self._feedback.clear()
+        self.lights = {}
+        self.bridge.clear_lights()
+
+    @property
     def audible(self):
-        return bool(self.bridge.audio and self.swarm and not self.paused
+        return bool(self.condition.audio and self.bridge.audio and self.swarm and not self.paused
                     and not self.muted and self.volume > 0)
+
+    def _respond(self, cues, now):
+        positions = self.swarm.positions
+        visual, audible = self.condition.visual, self.audible
+        accepted, interrupted = self._feedback.schedule(
+            cues if visual or audible else (), now, self.hands, positions)
+        self.bridge.release(now if audible else math.inf, interrupt=interrupted)
+        if audible:
+            for cue in accepted:
+                onset = light(cue.agent, cue.velocity / 100) if visual else None
+                self.bridge.play(cue, self.volume, now, onset)
+        self.lights = self._feedback.frame(now, self.hands, positions) if visual else {}
+        self.bridge.show(self.lights)
 
     def test_sound(self, now):
         if self.audible and now - self._last_test >= 0.3:
             points = self.swarm.positions
             index = min(range(len(points)), key=lambda i: math.dist(points[i], self.frame.center))
-            self.bridge.play(Cue(index + 1, 64, 80, 0.22), self.volume, now)
+            agent = index + 1
+            self._respond([Cue(agent, tone(agent).note, 80, 0.22, "test")], now)
             self._last_test = now
 
     def recenter(self, now):
@@ -47,7 +86,10 @@ class Controller:
             return False
         self.frame = frame
         self.swarm = Swarm(frame.center)
-        self.bridge.release()
+        self._clear_feedback()
+        # Repositioning the cloud is not a new brush or a participant gesture.
+        self._gestures = GestureSounds()
+        self._gestures.update(now, self.bridge.tracking.hands(now), self.swarm.positions)
         self.bridge.create(self.swarm.positions)
         self._last_move = now
         return True
@@ -61,6 +103,8 @@ class Controller:
         link.poll(now)
         if not link.linked:
             return
+        if self.condition.audio and not link.audio:
+            raise RuntimeError("Reopen the bridge with Spatial audio selected for this feedback condition.")
         tracking = link.tracking
         self.hands = tracking.hands(now)
         if self.swarm is None:
@@ -83,20 +127,16 @@ class Controller:
             link.create(self.swarm.positions)
             self._refresh_at = None
 
-        if link.audio:
-            link.release(now if self.audible else math.inf)
-            # Follow gesture edges even while muted, so resuming a held pinch
-            # doesn't trigger a fresh attack or replay missed movement.
-            cues = self._sounds.update(now, self.hands, self.swarm.positions)
-            if self.audible:
-                for cue in cues:
-                    link.play(cue, self.volume, now)
-
+        # Keep tracking contact while paused or silent so enabling a channel never
+        # replays a held pinch or a brush that happened in the previous condition.
+        cues = self._gestures.update(now, self.hands, self.swarm.positions)
         if self.paused:
+            self._clear_feedback()
             self.status = "Motion paused. Companion still controls recording."
             self._last_move = now
             return
 
+        self._respond(cues, now)
         if not tracking.streaming(now):
             self.status = "Joint stream stale. Releasing the swarm."
         elif not any(self.hands):
@@ -120,7 +160,7 @@ def run_headless(controller, duration):
         if controller.bridge.linked and not announced:
             hands = "Hand roots and tips" if controller.bridge.basic_hands else "Fingertips only"
             sound = "spatial audio enabled" if controller.bridge.audio else "spatial audio not granted"
-            print(f"{hands}, {sound}.", flush=True)
+            print(f"{hands}, {sound}. Feedback: {controller.condition.label}", flush=True)
             announced = True
         if controller.status != previous:
             print(controller.status.replace(" · ", " - "), flush=True)
@@ -135,6 +175,8 @@ def run_headless(controller, duration):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=7010, help="Local OSC bridge port (default 7010)")
+    parser.add_argument("--feedback", choices=[c.value for c in Condition],
+                        help="Trial condition. Default: audiovisual with Spatial audio access, otherwise visual")
     parser.add_argument("--headless", action="store_true", help="Run without the researcher window")
     parser.add_argument("--duration", type=float, help="With --headless, stop after N seconds of motion")
     args = parser.parse_args(argv)
@@ -143,7 +185,7 @@ def main(argv=None):
     try:
         bridge = Bridge(args.port)
         try:
-            controller = Controller(bridge)
+            controller = Controller(bridge, Condition(args.feedback) if args.feedback else None)
             if args.headless:
                 run_headless(controller, args.duration)
             else:

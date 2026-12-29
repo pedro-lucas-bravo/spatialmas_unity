@@ -72,7 +72,7 @@ Open **Window -> General -> Test Runner** in Unity 6 to run:
 
 Use **External OSC** and the local Companion bridge to run a Python example while keeping headset controls, hand monitoring and recording in Companion. Start the program in its own folder on the Companion computer.
 
-- [Sculpt the Swarm](ExternalTools/examples/controllers/sculpt_the_swarm/README.md) lets you push, gather and stretch 40 spheres with bare hands. It requires Head pose and Detailed hand joints. Add Hand positions and pinch and Spatial audio for richer contact and gesture sounds.
+- [Sculpt the Swarm](ExternalTools/examples/controllers/sculpt_the_swarm/README.md) lets you push, gather and stretch 40 spheres with bare hands. Compare motion alone with light, sound or both. Each colour has a note. Grant **Head pose** and **Detailed hand joints**, plus **Spatial audio** for sound trials. Add **Hand positions and pinch** for contact along the hand.
 - [Sound Orbits](ExternalTools/examples/controllers/sound_orbits/README.md) moves three sounding spheres around a ring for 12 seconds. It requires Head pose and Spatial audio. A silent offline preview is available.
 
 ### Companion Python OSC Verifier

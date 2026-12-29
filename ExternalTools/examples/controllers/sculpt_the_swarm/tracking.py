@@ -1,10 +1,9 @@
 """Read the v1 joint stream in Unity world millimetres. No secondary hand scale."""
 
-from dataclasses import dataclass
 import math
+from dataclasses import dataclass
 
 from swarm import Hand, Vec3
-
 
 LEFT = "/xr/hands/joints/left"
 RIGHT = "/xr/hands/joints/right"
@@ -71,6 +70,7 @@ class _Observation:
     received: float
     tips: tuple[Vec3, Vec3] | None
     pinching: bool
+    segment: int
 
     def nearby(self, pose: _Pose) -> bool:
         # Root poses have no validity bit or sample ID, and can contain desktop
@@ -93,7 +93,7 @@ class _Observation:
         thumb, index = self.tips
         root = pose.root if pose and now - pose.received < FRESH and self.nearby(pose) else None
         point = tuple((a+b) / 2 for a, b in zip(thumb, index)) if self.pinching else index
-        return Hand(point, self.pinching, root)
+        return Hand(point, self.pinching, root, self.segment)
 
 
 class Tracking:
@@ -129,11 +129,14 @@ class Tracking:
         if last and sample <= last.sample:
             return
         tips = _tips(args)
+        continuous = (last and last.tips and tips and now - last.received < FRESH
+                      and last.tracking == tracking and last.calibration == calibration)
+        segment = last.segment if continuous else sample
         held = bool(last and now - last.received < FRESH and last.tracking == tracking
                     and last.pinching)
         if not tips or (last and last.tracking != tracking):
             self._poses.pop(address, None)
-        obs = _Observation(sample, elapsed, session, tracking, calibration, now, tips, held)
+        obs = _Observation(sample, elapsed, session, tracking, calibration, now, tips, held, segment)
         obs.update_pinch(self._poses.get(address))
         self._sides[address] = obs
 

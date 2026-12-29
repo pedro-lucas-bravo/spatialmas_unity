@@ -5,11 +5,20 @@ import time
 import tkinter as tk
 from tkinter import font, ttk
 
-from bridge import PALETTE
+from bridge import REST
+from feedback import Condition
+from sound import TONES
 from swarm import COUNT, Settings
 
 BG, CARD, INK, DIM = "#111611", "#1c241e", "#f6f7ef", "#bfceb9"
 ACCENT, GREEN, LINE = "#ff8059", "#b8ec99", "#374538"
+
+
+def _halo_color(color, alpha):
+    """Approximate the headset's translucent halo against the preview background."""
+    base = bytes.fromhex(CARD[1:])
+    tint = bytes.fromhex(color)
+    return "#" + "".join(f"{round(a + alpha*(b-a)):02x}" for a, b in zip(base, tint))
 
 
 class Panel:
@@ -26,6 +35,14 @@ class Panel:
                         bordercolor=CARD, lightcolor=GREEN, darkcolor=GREEN)
         theme.map("Horizontal.TScale", background=[("active", ACCENT)])
 
+        theme.configure("Feedback.TRadiobutton", background=CARD, foreground=INK,
+                        font=(self.family, 10), indicatorbackground=CARD, padding=(6, 4),
+                        upperbordercolor=DIM, lowerbordercolor=DIM, indicatorsize="8p",
+                        indicatormargin=(1, 2, 5, 2))
+        theme.map("Feedback.TRadiobutton", foreground=[("disabled", "#899386"), ("selected", GREEN)],
+                  indicatorbackground=[("disabled", LINE), ("selected", GREEN), ("active", DIM)],
+                  indicatorforeground=[("selected", BG)], background=[("selected", LINE), ("active", LINE)])
+
         header = tk.Frame(root, bg=BG)
         header.grid(row=0, column=0, columnspan=2, sticky="ew", pady=(0, 15))
         self.label(header, "Sculpt the Swarm", 19, bold=True).pack(side="left")
@@ -38,9 +55,14 @@ class Panel:
         self.canvas.pack(fill="both", expand=True)
         self.palms = [self.canvas.create_line(0, 0, 0, 0, width=4, fill="#778c7a",
                                               capstyle="round", state="hidden") for _ in range(2)]
-        self.dots = [self.canvas.create_oval(0, 0, 0, 0, fill="#" + PALETTE[i % len(PALETTE)],
-                                             outline="", state="hidden") for i in range(COUNT)]
+        self.halos = [self.canvas.create_oval(0, 0, 0, 0, outline="", state="hidden") for _ in range(COUNT)]
+        self.dots = [self.canvas.create_oval(0, 0, 0, 0, outline="", state="hidden") for _ in range(COUNT)]
+        self._drawn = {}
         self.rings = [self.canvas.create_oval(0, 0, 0, 0, width=2, state="hidden") for _ in range(2)]
+        legend = tk.Frame(view, bg=CARD)
+        legend.pack(pady=(0, 6))
+        for voice, name in zip(TONES, ("C4", "D4", "E4", "G4", "A4")):
+            self.label(legend, "● " + name, 9, "#" + voice.color, True).pack(side="left", padx=6)
         row = tk.Frame(view, bg=CARD)
         row.pack(fill="x")
         self.sides = [self.label(row, "", 10, DIM, True) for _ in range(2)]
@@ -65,8 +87,20 @@ class Panel:
             slider.pack(fill="x", pady=(1, 3))
             self.sliders[name] = slider
 
-        audio = tk.Frame(root, bg=CARD, padx=14, pady=10)
-        audio.grid(row=2, column=0, columnspan=2, sticky="ew", pady=(12, 0))
+        modes = tk.Frame(root, bg=CARD, padx=14, pady=8)
+        modes.grid(row=2, column=0, columnspan=2, sticky="ew", pady=(12, 0))
+        self.label(modes, "FEEDBACK", 9, DIM, True).pack(side="left", padx=(0, 10))
+        self.selection = tk.StringVar(root)
+        self.choices = {}
+        for condition in Condition:
+            choice = ttk.Radiobutton(modes, text=condition.label, value=condition.value,
+                                     variable=self.selection, style="Feedback.TRadiobutton",
+                                     command=lambda c=condition: self.select(c))
+            choice.pack(side="left", expand=True)
+            self.choices[condition] = choice
+
+        audio = tk.Frame(root, bg=CARD, padx=14, pady=8)
+        audio.grid(row=3, column=0, columnspan=2, sticky="ew", pady=(1, 0))
         self.label(audio, "SPATIAL AUDIO", 9, DIM, True).pack(side="left")
         self.level = self.label(audio, "45%", 10, GREEN, True)
         self.play = self.button(audio, "Test sound", lambda: controller.test_sound(time.monotonic()))
@@ -78,9 +112,9 @@ class Panel:
                                 command=self.set_volume)
         self.volume.pack(side="left", padx=12, fill="x", expand=True)
         self.status = self.label(root, controller.status, 10, DIM)
-        self.status.grid(row=3, column=0, columnspan=2, sticky="w", pady=12)
+        self.status.grid(row=4, column=0, columnspan=2, sticky="w", pady=12)
         actions = tk.Frame(root, bg=BG)
-        actions.grid(row=4, column=0, columnspan=2, sticky="ew")
+        actions.grid(row=5, column=0, columnspan=2, sticky="ew")
         self.pause = self.button(actions, "Pause motion", self.toggle)
         self.pause.pack(side="left")
         self.center = self.button(actions, "Recenter", lambda: controller.recenter(time.monotonic()))
@@ -113,6 +147,10 @@ class Panel:
     def toggle(self):
         self.controller.paused = not self.controller.paused
 
+    def select(self, condition):
+        self.controller.select_condition(condition)
+        self.render(time.monotonic())
+
     def set_volume(self, value):
         self.controller.volume = round(float(value)) / 100
 
@@ -122,13 +160,24 @@ class Panel:
     def render(self, now):
         c = self.controller
         self.status.configure(text=c.status)
-        enabled = c.bridge.linked and c.bridge.audio
+        selected = c.condition.value if c.bridge.linked else ""
+        if self.selection.get() != selected:
+            self.selection.set(selected)
+        for condition, choice in self.choices.items():
+            available = c.bridge.linked and (not condition.audio or c.bridge.audio)
+            choice.state(["!disabled" if available else "disabled"])
+        enabled = c.bridge.linked and c.bridge.audio and c.condition.audio
         self.volume.configure(state="normal" if enabled else "disabled")
         self.mute.configure(text="Unmute" if c.muted else "Mute",
                             state="normal" if enabled else "disabled")
         self.play.configure(state="normal" if c.audible else "disabled")
-        self.level.configure(text=f"{c.volume:.0%}" if enabled else
-                             ("Not granted" if c.bridge.linked else "Waiting"))
+        if enabled:
+            level = "Muted" if c.muted else f"{c.volume:.0%}"
+        elif not c.bridge.linked:
+            level = "Waiting"
+        else:
+            level = "Off" if c.bridge.audio else "Not granted"
+        self.level.configure(text=level)
         self.pause.configure(text="Resume motion" if c.paused else "Pause motion",
                              state="normal" if c.swarm else "disabled")
         can_center = c.swarm and not c.paused and c.bridge.tracking.frame(now)
@@ -155,8 +204,14 @@ class Panel:
             self.canvas.coords(item, x-r, y-r, x+r, y+r)
             self.canvas.itemconfigure(item, state="normal")
 
-        for dot, point in zip(self.dots, c.swarm.positions):
-            project(dot, point, 12)
+        for agent, (dot, halo, point) in enumerate(zip(self.dots, self.halos, c.swarm.positions), 1):
+            lighting = c.lights.get(agent, REST[agent])
+            if self._drawn.get(agent) != lighting:
+                self.canvas.itemconfigure(dot, fill="#" + lighting.core)
+                self.canvas.itemconfigure(halo, fill=_halo_color(REST[agent].core, lighting.alpha))
+                self._drawn[agent] = lighting
+            project(halo, point, lighting.radius)
+            project(dot, point, 10)
         for ring, palm, hand in zip(self.rings, self.palms, c.hands):
             if hand and hand.root is not None and not hand.pinching:
                 self.canvas.coords(palm, *screen(hand.root), *screen(hand.position))

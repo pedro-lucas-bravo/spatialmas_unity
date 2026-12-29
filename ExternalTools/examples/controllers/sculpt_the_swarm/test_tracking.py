@@ -1,7 +1,7 @@
 import math
 import unittest
 
-from tracking import LEFT, RIGHT, POSE, Tracking, placement
+from tracking import LEFT, POSE, RIGHT, Tracking, placement
 
 
 def sample(n, gap=20.0, x=100.0):
@@ -89,6 +89,22 @@ class TrackingTests(unittest.TestCase):
         data.observe(RIGHT, sample(3)[:-1], 0)
         data.observe("/xr/hands/pose", [0, 30, 45, 58, 1], 0)
         self.assertFalse(data.streaming(0))
+
+    def test_contact_continuity_survives_recording_but_resets_on_revisions_and_gaps(self):
+        data = Tracking()
+        data.observe(LEFT, sample(11), 0)
+        original = data.hands(0)[0].segment
+        recording = sample(12)
+        recording[2], recording[15] = 0, "a"*32
+        data.observe(LEFT, recording, 0.04)
+        self.assertEqual(data.hands(0.04)[0].segment, original)
+        for n, field in enumerate((7, 8), 13):
+            recording[1], recording[field] = n, recording[field]+1
+            data.observe(LEFT, recording, (n-11)*0.04)
+            self.assertEqual(data.hands((n-11)*0.04)[0].segment, n)
+        recording[1] = 15
+        data.observe(LEFT, recording, 0.30)
+        self.assertEqual(data.hands(0.30)[0].segment, 15)
 
     def test_basic_hand_pose_only_refines_recent_valid_same_side_tips(self):
         for poses_first in (True, False):

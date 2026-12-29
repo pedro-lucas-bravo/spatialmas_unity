@@ -1,10 +1,36 @@
-"""Short spatial cues from movement, with no backing track or file playback."""
+"""Per-agent plucks driven by contact and deliberate changes of gesture."""
 
-from dataclasses import dataclass
 import math
+from dataclasses import dataclass, field
 
-from swarm import Hand, Vec3
+from swarm import Hand
 from tracking import FRESH
+
+
+@dataclass(frozen=True)
+class Tone:
+    color: str
+    note: int
+    waveform: float
+    cutoff: float
+
+
+# Stable C major pentatonic voices. Sine and triangle use the native synth's CC 1.
+TONES = (
+    Tone("83F6CF", 60, 0.0, 950.0),
+    Tone("B9F089", 62, 0.0, 1700.0),
+    Tone("68D7FF", 64, 0.0, 3500.0),
+    Tone("9CEFF6", 67, 3.0, 4200.0),
+    Tone("FF9066", 69, 3.0, 6800.0),
+)
+CONTACT = 90.0    # Centre distance in world mm, including the optional hand segment.
+EXIT = 110.0      # Re-arm outside a wider band to reject jitter.
+SPAN_STEP = 85.0
+CARRY_STEP = 110.0
+
+
+def tone(agent: int) -> Tone:
+    return TONES[(agent - 1) % len(TONES)]
 
 
 @dataclass(frozen=True)
@@ -13,78 +39,166 @@ class Cue:
     note: int
     velocity: int
     decay: float
+    kind: str = "brush"
+
+    @property
+    def waveform(self):
+        # A triangle adds harmonics to the gathering attack.
+        return 3.0 if self.kind == "pinch" else tone(self.agent).waveform
+
+    @property
+    def priority(self):
+        if self.kind in ("pinch", "release", "test"):
+            return 2
+        return 0 if self.kind == "brush" else 1
 
 
-def nearest(hand, positions):
-    """Return the 1-based ID and distance to the nearest point of contact."""
-    distances = [math.dist(pos, hand.closest_point(pos)) for pos in positions]
-    index = min(range(len(distances)), key=distances.__getitem__)
-    return index + 1, distances[index]
+def nearest(hand, positions, ids=None):
+    """Return the 1-based ID and distance to the nearest eligible sphere."""
+    if ids is None:
+        ids = range(1, len(positions) + 1)
+    distance, agent = min((math.dist(positions[i-1], hand.closest_point(positions[i-1])), i) for i in ids)
+    return agent, distance
 
 
 @dataclass
 class _Contact:
-    point: Vec3
-    pinched: bool
+    hand: Hand
+    moved: float
     seen: float
+    inside: set[int] = field(default_factory=set)
     sounded: float = -math.inf
 
 
+def _inside(hand, positions, previous):
+    return {i for i, point in enumerate(positions, 1)
+            if math.dist(point, hand.closest_point(point)) <= (EXIT if i in previous else CONTACT)}
+
+
+def _brush(last, hand, positions, now):
+    """Detect entries along a sweep, including a sphere crossed between hand samples."""
+    previous = last.hand
+    travel = math.dist(previous.position, hand.position)
+    root_changed = (previous.root is None) != (hand.root is None)
+    if previous.root is not None and hand.root is not None:
+        travel = max(travel, math.dist(previous.root, hand.root))
+    if travel < 3.0:
+        if root_changed:
+            # Seed the new segment so later root motion works even with a still index.
+            last.hand, last.moved = hand, now
+            last.inside = _inside(hand, positions, last.inside)
+        return []  # A stationary hand is quiet, even when agents drift past it.
+
+    speed = travel / max(0.01, min(0.08, now - last.moved))
+    velocity = round(36 + 55 * min(1.0, speed / 1300))
+    entries = []
+    for agent, point in enumerate(positions, 1):
+        if agent in last.inside:
+            continue
+        start = previous.closest_point(point)
+        end = hand.closest_point(point)
+        # A hand root appearing or expiring must not sweep the whole segment.
+        if root_changed:
+            start, end = previous.position, hand.position
+        delta = tuple(b - a for a, b in zip(start, end))
+        length2 = sum(v*v for v in delta)
+        if length2 < 1:
+            continue
+        t = sum((p-a)*d for p, a, d in zip(point, start, delta)) / length2
+        if t <= 0:
+            continue
+        closest = tuple(a + min(1.0, max(0.0, t))*d for a, d in zip(start, delta))
+        distance = math.dist(closest, point)
+        if distance <= CONTACT:
+            entries.append((t, distance, agent))
+
+    last.inside = _inside(hand, positions, last.inside)
+    last.hand, last.moved = hand, now
+    # Dense clusters should never sound forty notes at once or queue stale hits.
+    hits = [i for _, _, i in sorted(entries)[:2]]
+    return [Cue(i, tone(i).note, velocity, 0.14) for i in hits]
+
+
+def _span_cue(span, growing, hand, positions):
+    # Move in scale steps while keeping the sounding sphere's pitch class.
+    degree = min(14, int(span / SPAN_STEP))
+    octave, slot = divmod(degree, len(TONES))
+    candidates = range(slot + 1, len(positions) + 1, len(TONES))
+    agent, _ = nearest(hand, positions, candidates or None)
+    note = tone(agent).note + 12 * (octave - 1)
+    return Cue(agent, note, 74, 0.20, "stretch" if growing else "compress")
+
+
 class GestureSounds:
-    """Translate a new gesture or a meaningful displacement into a brief pluck."""
+    """The same gesture events drive every condition, even with sound disabled."""
 
     def __init__(self):
         self.contacts: dict[int, _Contact] = {}
         self.span = None
+        self._last_span_note = -math.inf
+        self._last_brush: dict[int, float] = {}
 
     def update(self, now, hands: tuple[Hand | None, Hand | None], positions) -> list[Cue]:
-        # Do not infer a release from a missing packet. Preserve the last edge
-        # briefly to prevent a second attack when the other side arrives late.
-        self.contacts = {side: c for side, c in self.contacts.items() if now - c.seen < FRESH}
+        # Keep edges across a late left/right packet, never infer release from tracking loss.
+        self.contacts = {i: c for i, c in self.contacts.items() if now - c.seen < FRESH}
         both = all(h and h.pinching for h in hands)
-        if both:
-            span = math.dist(hands[0].position, hands[1].position)
-            if self.span is None or len(self.contacts) < 2:
-                self.span = span
-        elif any(h and not h.pinching for h in hands) or len(self.contacts) < 2:
-            self.span = None
+        cues = {}
+        travel = []
 
-        cues = []
+        def offer(cue):
+            current = cues.get(cue.agent)
+            if current is None or current.priority < cue.priority:
+                cues[cue.agent] = cue
+
         for side, hand in enumerate(hands):
             if hand is None:
                 continue
-            point = hand.position
-            last = self.contacts.setdefault(side, _Contact(point, False, now))
-            last.seen = now
-            edge = hand.pinching != last.pinched
-            last.pinched = hand.pinching
-            if now - last.sounded < 0.12:
+            last = self.contacts.get(side)
+            if last and last.hand.segment != hand.segment:
+                last = None  # Never sweep or release across lost tracking.
+                self.span = None
+            distance = math.dist(last.hand.position, hand.position) if last else 0.0
+            travel.append(distance)
+            if last is None or last.hand.pinching != hand.pinching:
+                # Seed already occupied regions so opening a pinch cannot also play a brush.
+                edge = last is not None or hand.pinching
+                last = self.contacts[side] = _Contact(hand, now, now, _inside(hand, positions, set()))
                 if edge:
-                    last.point = point
+                    agent, _ = nearest(hand, positions)
+                    if hand.pinching:
+                        cue = Cue(agent, tone(agent).note, 88, 0.26, "pinch")
+                    else:
+                        cue = Cue(agent, tone(agent).note - 12, 54, 0.22, "release")
+                    offer(cue)
+                    last.sounded = now
                 continue
-            travel = math.dist(point, last.point)
-            if edge:
-                # Higher, brighter attack on a pinch. Drop an octave on release.
-                note = (62 if side == 0 else 69) - (0 if hand.pinching else 12)
-                velocity, decay = (88, 0.22) if hand.pinching else (58, 0.16)
-            elif both and abs(span - self.span) >= 85:
-                # Width controls pitch in either direction. Play the moving end.
-                other = self.contacts.get(1 - side)
-                if other and travel < math.dist(hands[1 - side].position, other.point):
-                    continue
-                note = 57 + min(22, round(span / 36))
-                velocity, decay = 72, 0.18
+
+            last.seen = now
+            if not hand.pinching:
+                for cue in _brush(last, hand, positions, now):
+                    if now - self._last_brush.get(cue.agent, -math.inf) >= 0.12:
+                        offer(cue)
+                        self._last_brush[cue.agent] = last.sounded = now
+            elif self.span is None and not both and distance >= CARRY_STEP and now - last.sounded >= 0.12:
+                agent, _ = nearest(hand, positions)
+                offer(Cue(agent, tone(agent).note, 52, 0.16, "carry"))
+                last.hand, last.moved, last.sounded = hand, now, now
+
+        if both:
+            span = math.dist(hands[0].position, hands[1].position)
+            if self.span is None or cues:
                 self.span = span
-            elif not both and travel >= (110 if hand.pinching else 65):
-                note = (61 if hand.pinching else 73) + 4 * side
-                velocity, decay = (62, 0.16) if hand.pinching else (42, 0.09)
-            else:
-                continue
-            last.point = point
-            agent, distance = nearest(hand, positions)
-            if not hand.pinching and not edge and distance > 135:
-                continue  # An open hand must actually brush the cloud.
-            last.sounded = now
-            if not any(c.agent == agent for c in cues):
-                cues.append(Cue(agent, note, velocity, decay))
-        return cues
+            elif abs(span - self.span) >= SPAN_STEP and now - self._last_span_note >= 0.10:
+                side = int(travel[1] > travel[0])
+                cue = _span_cue(span, span > self.span, hands[side], positions)
+                cues[cue.agent] = cue
+                self.span, self._last_span_note = span, now
+                for i, hand in enumerate(hands):
+                    self.contacts[i].hand = hand
+        elif self.span is not None and (len(self.contacts) < 2 or any(h and not h.pinching for h in hands)):
+            self.span = None
+            for i, hand in enumerate(hands):
+                if hand and hand.pinching:
+                    self.contacts[i].hand = hand
+
+        return list(cues.values())
