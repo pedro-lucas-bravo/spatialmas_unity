@@ -128,6 +128,10 @@ class SoundOrbits(BridgeClient):
             return True
         if self.link_time is None:
             self.link_time = now
+        self.describe(now, "Sound Orbits", "Spatial audio", {
+            "Duration": f"{DURATION:g} s", "Orbit period": f"{TURN:g} s",
+            "Beat interval": f"{BEAT:g} s", "Moving spheres": len(SPHERES),
+        })
         if self.started is None:
             if self.orbit is None:
                 if now - self.link_time > 3:

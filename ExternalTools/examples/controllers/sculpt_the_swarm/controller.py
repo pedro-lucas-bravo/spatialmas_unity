@@ -107,8 +107,16 @@ class Controller:
             raise RuntimeError("Reopen the bridge with Spatial audio selected for this feedback condition.")
         tracking = link.tracking
         self.hands = tracking.hands(now)
+        frame = tracking.frame(now) if self.swarm is None else None
+        ready = self.swarm is not None or (frame is not None and any(self.hands))
+        link.describe(now, "Sculpt the Swarm", self.condition.label, {
+            **{key.title(): f"{value:.2f}×" for key, value in vars(self.settings).items()},
+            "Volume": f"{self.volume:.0%}",
+            "Muted": "Yes" if self.muted else "No",
+            "Motion": "Paused" if self.paused else "Running" if ready else "Waiting for hands",
+            "Hand contact": "Roots and tips" if link.basic_hands else "Fingertips",
+        })
         if self.swarm is None:
-            frame = tracking.frame(now)
             if frame is None:
                 self.status = "Look ahead. Check Head pose and pose streaming in SpatialMAS."
                 return

@@ -3,7 +3,9 @@
 import math
 import secrets
 import socket
+import sys
 import time
+from pathlib import Path
 
 from pythonosc import osc_bundle_builder, osc_message_builder, osc_packet
 from pythonosc.parsing.osc_types import ParseError
@@ -56,6 +58,7 @@ class SpatialMAS:
         self.destination = (socket.gethostbyname(host), port)
         self.companion = companion
         self.bridge_linked = False
+        self.reporter = None
         self.last_send = None
         self.reply_ip = reply_ip
         self.sock = None
@@ -111,13 +114,15 @@ class SpatialMAS:
             acknowledged = False
             deadline = time.monotonic() + 5.0
             next_hello = 0.0
+            version = 2
             while time.monotonic() < deadline:
                 now = time.monotonic()
                 if not acknowledged and now >= next_hello:
                     # An incorrect Companion port must never register this
                     # program as Unity's feedback destination.
                     if self.companion:
-                        self._send(_message("/bridge/connect", 1))
+                        self._send(_message("/bridge/connect", version))
+                        version = 1  # Retry older Companion bridges without scenario reports.
                     else:
                         self._send(_message("/connect", self.reply_ip, self.reply_port))
                     next_hello = now + 0.75
@@ -131,14 +136,17 @@ class SpatialMAS:
                     raise
                 for reply in replies:
                     if self.companion and reply.address == "/bridge/ready":
-                        # v1: head, basic hands, detailed joints, spatial audio.
-                        if len(reply.params) != 5 or reply.params[0] != 1 or any(
+                        if len(reply.params) != 5 or reply.params[0] not in (1, 2) or any(
                                 flag not in (0, 1) for flag in reply.params[1:]):
                             raise RuntimeError("Unsupported Companion bridge reply.")
                         self.bridge_linked = True
                         if not all(reply.params[i] for i in (1, 2, 4)):
                             raise RuntimeError("In Companion, enable Head pose, Hand positions and pinch, "
                                                "and Spatial audio, then reopen the bridge.")
+                        if reply.params[0] == 2 and self.reporter is None:
+                            sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+                            from companion_bridge import ScenarioReporter
+                            self.reporter = ScenarioReporter()
                         acknowledged = True
                     elif (not self.companion and reply.address == "/test/alive/"
                           and reply.params == [self.reply_ip, self.reply_port, "OK"]):
@@ -157,6 +165,15 @@ class SpatialMAS:
         except Exception:
             self.close()
             raise
+
+    def describe(self, now, bpm, phase, level, clap_input):
+        if self.bridge_linked and self.reporter is not None:
+            data = self.reporter.packet(now, "Polyrhythms", phase.title(), {
+                "Tempo": f"{bpm} BPM", "Level": str(level), "Clap input": clap_input,
+                "Active layers": ", ".join(str(n) for n, on in self.enabled.items() if on) or "None",
+            })
+            if data is not None:
+                self.sock.sendto(data, self.destination)  # Standalone, never part of a headset bundle.
 
     def _position(self, n, point, toward_viewer=0.0):
         radius = OUTER_RADIUS_MM * RADII[n]

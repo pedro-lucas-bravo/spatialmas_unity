@@ -1,4 +1,4 @@
-"""Companion bridge v1 client. All packets use one IPv4 loopback socket."""
+"""Companion bridge v2 client with v1 fallback. One IPv4 loopback socket."""
 
 import socket
 
@@ -32,10 +32,32 @@ def _pluck(agent, note, velocity, decay, volume, waveform, cutoff, visuals):
     return bundle.build().dgram
 
 
+class ScenarioReporter:
+    """Report only settings, never participant observations. Companion keeps these locally."""
+
+    def __init__(self):
+        self._revision = 0
+        self._last = None
+        self._sent = -float("inf")
+
+    def packet(self, now, name, condition, parameters):
+        # Coalesce slider drags. Repeat the latest revision to repair UDP loss.
+        if now - self._sent < 0.10:
+            return None
+        fields = (name, condition, *(str(v) for item in parameters.items() for v in item))
+        if fields != self._last:
+            self._last = fields
+            self._revision += 1
+        elif now - self._sent < 2.0:
+            return None
+        self._sent = now
+        return message("/bridge/scenario", self._revision, *fields).dgram
+
+
 class BridgeClient:
     """Subclass for one controller. Only the bridge may register with SpatialMAS."""
 
-    # Field order in /bridge/ready v1, after the protocol version.
+    # Both protocol versions share the same four grants.
     grants = ("Head pose", "Hand positions and pinch", "Detailed hand joints", "Spatial audio")
     required = ()
 
@@ -47,6 +69,8 @@ class BridgeClient:
         self.basic_hands = False
         self.audio = False
         self._voices = {}
+        self._reporter = None
+        self._version = 2
         self._started = None
         self._next_send = 0.0
         self._last_ack = 0.0
@@ -71,8 +95,8 @@ class BridgeClient:
     def _reply(self, msg, now):
         address, args = msg.address, msg.params
         if address == "/bridge/ready":
-            if (len(args) != 5 or args[0] != 1
-                    or any(type(v) is not int or v not in (0, 1) for v in args)):
+            if (len(args) != 5 or type(args[0]) is not int or args[0] not in (1, 2)
+                    or any(type(v) is not int or v not in (0, 1) for v in args[1:])):
                 raise RuntimeError("Unsupported Companion bridge reply. Check the bridge version.")
             self.linked = True
             self._last_ack = now
@@ -81,6 +105,8 @@ class BridgeClient:
                 names = " and ".join(self.required)
                 raise RuntimeError(f"Reopen the bridge with {names} selected.")
             self.basic_hands, self.audio = bool(args[2]), bool(args[4])
+            if args[0] == 2 and self._reporter is None:
+                self._reporter = ScenarioReporter()
         elif address == "/error" and args and args[0] == "/bridge":
             raise RuntimeError("Companion rejected a request. Check the bridge's Rejected count and reason.")
         elif self.linked:
@@ -115,9 +141,16 @@ class BridgeClient:
             raise TimeoutError(f"Open the Companion OSC bridge on port {self.destination[1]} and try again.")
         if now >= self._next_send:
             # Never register with SpatialMAS, even if the user accidentally chooses its port.
-            pulse = message("/bridge/ping") if self.linked else message("/bridge/connect", 1)
+            pulse = message("/bridge/ping") if self.linked else message("/bridge/connect", self._version)
+            self._version = 1  # Older bridges ignore the v2 hello. Retry with v1.
             self._send(pulse.dgram)
             self._next_send = now + (1.0 if self.linked else 0.5)
+
+    def describe(self, now, name, condition, parameters):
+        if self.linked and self._reporter is not None:
+            data = self._reporter.packet(now, name, condition, parameters)
+            if data is not None:
+                self._send(data)
 
     def observe(self, address, args, now):
         """Read controller-specific feedback only after the grant check."""

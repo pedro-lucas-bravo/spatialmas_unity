@@ -29,6 +29,8 @@ python controller.py --companion
 
 The program connects only to `127.0.0.1` on UDP 7010. If you chose another local port, use `--companion --port 7012` with the displayed number. Omit `--host` and `--reply-ip`. The program checks the bridge's grants before creating the board. A missing or incompatible bridge stops the attempt without falling back to a direct Unity connection.
 
+Keep [companion_bridge.py](../companion_bridge.py) one directory above this folder. In `--companion` mode, bridge version 2 lets **Session** display **Polyrhythms**, the current phase, tempo, level, clap input and active layers. Enter your own study **Condition** to keep it separate from the phase. With automatic retrieval, Companion saves reported changes locally beside the ZIP. Scores and clap events are excluded from the settings report. A version 1 bridge still works without these reports. Direct OSC and preview keep their existing behaviour.
+
 While you read the final scores, a local keepalive every five idle seconds keeps the bridge open. Close the window to request removal of the board and release the bridge. **Stop bridge** in Companion can end the connection early. A recording continues until the researcher stops it. Check the headset afterwards because UDP cleanup can be lost.
 
 ### Direct OSC

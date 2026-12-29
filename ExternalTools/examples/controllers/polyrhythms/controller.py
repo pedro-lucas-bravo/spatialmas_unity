@@ -239,6 +239,10 @@ class Controller:
         transport = self.lead_clock or self.engine
         previous_state = transport.state
         events = transport.tick(now)
+        if self.scene:
+            self.scene.describe(now, self.engine.bpm, "countdown" if self.lead_clock else self.engine.state,
+                                self.target if self.lead_clock else self.engine.level,
+                                "Unavailable" if self.input_error else "Microphone" if self.microphone else "Hands")
         if previous_state == "trial" and transport.state != "trial":
             score = transport.scores[-1]
             self.clear_notes()

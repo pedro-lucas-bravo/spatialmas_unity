@@ -4,6 +4,8 @@ Three coloured spheres circle a ring of 24 guide dots. Each sphere takes a turn 
 
 This is a standalone **External OSC** example. Companion keeps the headset connection, monitoring and recording controls. The program runs on the same computer as Companion and requires only **Head pose** and **Spatial audio**. No hand stream, direct handover or headset update is needed for a compatible setup.
 
+With Companion bridge version 2, **Session** displays **Sound Orbits** and the **Spatial audio** condition while the program is linked. The controller reports the duration, orbit period, beat interval and number of moving spheres. If recording, start and stop it separately in Companion. Automatic retrieval keeps these settings in a local JSON file beside the original ZIP. Version 1 bridges still run the example without these reports.
+
 ## Prepare and preview
 
 Keep the [shared bridge client](../companion_bridge.py) one folder above this example. Open a terminal here with Python 3.10 or later. Use `python3` where appropriate.

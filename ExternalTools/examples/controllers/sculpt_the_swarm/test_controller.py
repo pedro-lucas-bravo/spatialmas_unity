@@ -72,7 +72,7 @@ class ControllerTests(unittest.TestCase):
         self.tick(0.02, _message("/bridge/ready", *READY))
         self.tick(0.04, _message("/xr/user/pose", *HEAD))
         self.assertIsNone(self.controller.swarm)
-        self.assertEqual([(m.address, m.params) for m in self.sent()], [("/bridge/connect", [1])])
+        self.assertEqual([(m.address, m.params) for m in self.sent()], [("/bridge/connect", [2])])
         self.tick(0.06, _message(RIGHT, *sample(2)))
         self.assertEqual(self.controller.frame.center, (0, 1360, 480))
         scene = self.sent()
@@ -101,6 +101,33 @@ class ControllerTests(unittest.TestCase):
         self.tick(0.49)
         self.assertNotIn("/world/agents/add/id", [m.address for m in self.sent()])
 
+    def test_v2_settings_report_changes_and_repeats_without_inventing_a_new_revision(self):
+        self.tick(0.01, _message("/bridge/ready", 2, 1, 1, 1, 1),
+                  _message("/xr/user/pose", *HEAD), _message(LEFT, *sample(1)))
+        def reports():
+            return [m.params for m in self.sent() if m.address == "/bridge/scenario"]
+        first, = reports()
+        self.assertEqual(first[:3], [1, "Sculpt the Swarm", "Motion + audiovisual"])
+        self.controller.select_condition(Condition.VISUAL)
+        self.controller.volume = 0.35
+        self.tick(0.04)
+        self.assertFalse(reports())
+        self.tick(0.12)
+        changed, = reports()
+        self.assertEqual(changed[:3], [2, "Sculpt the Swarm", "Motion + visual"])
+        params = dict(zip(changed[3::2], changed[4::2]))
+        self.assertEqual(params["Volume"], "35%")
+        self.assertEqual(params["Speed"], "1.00×")
+        self.tick(2.2)
+        self.assertEqual(reports(), [changed])
+
+    def test_v1_fallback_does_not_send_controller_metadata(self):
+        self.tick(0.51)
+        self.assertEqual([m.params for m in self.sent()], [[2], [1]])
+        self.tick(0.55, _message("/bridge/ready", *READY),
+                  _message("/xr/user/pose", *HEAD), _message(LEFT, *sample(1)))
+        self.assertFalse(any(m.address == "/bridge/scenario" for m in self.sent()))
+
     def test_no_direct_registration_or_fallback_on_wrong_port(self):
         self.sock.recvfrom.side_effect = [(_message("/bridge/ready", *READY).dgram, (HOST, 6011)),
                                           (b"invalid", PEER), BlockingIOError()]
@@ -124,7 +151,7 @@ class ControllerTests(unittest.TestCase):
         self.assertEqual([m.address for m in self.sent()], ["/bridge/connect", "/bridge/stop"])
 
     def test_invalid_protocol_and_explicit_rejection(self):
-        for reply in ((2, 1, 1, 1, 1), (1, 1, 1), (1, 1, 0, 2, 0)):
+        for reply in ((3, 1, 1, 1, 1), (1, 1, 1), (1, 1, 0, 2, 0)):
             with self.assertRaisesRegex(RuntimeError, "Unsupported"):
                 self.tick(0.02, _message("/bridge/ready", *reply))
         self.assertFalse(self.bridge.linked)

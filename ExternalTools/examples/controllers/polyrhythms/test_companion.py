@@ -59,9 +59,25 @@ class CompanionTests(unittest.TestCase):
             scene.tick(now)
         scene.close()
         scene.close()
-        self.assertEqual(self.sent(), [("/bridge/connect", [1], BRIDGE)]
+        self.assertEqual(self.sent(), [("/bridge/connect", [2], BRIDGE)]
                          + [("/bridge/ping", [], BRIDGE)] * 3
                          + [("/bridge/stop", [], BRIDGE)])
+
+    def test_settings_are_only_reported_after_v2_registration(self):
+        for version in (1, 2):
+            self.sock.reset_mock()
+            scene = SpatialMAS(LOCAL, companion=True)
+            ready = _message("/bridge/ready", version, 1, 1, 0, 1)
+            self.sock.recvfrom.side_effect = [(ready.dgram, BRIDGE), (HEAD, BRIDGE)]
+            scene.connect()
+            scene.describe(10.0, 80, "trial", 3, "Hands")
+            scene.describe(10.2, 80, "trial", 3, "Hands")
+            scene.close()
+            reports = [args for address, args, dest in self.sent() if address == "/bridge/scenario"]
+            self.assertEqual(len(reports), version - 1)
+            if reports:
+                self.assertEqual(reports[0][:3], [1, "Polyrhythms", "Trial"])
+                self.assertIn("80 BPM", reports[0])
 
     def test_missing_permission_releases_the_link_before_scene_creation(self):
         for grants in [(0, 1, 0, 1), (1, 0, 1, 1), (1, 1, 0, 0)]:
