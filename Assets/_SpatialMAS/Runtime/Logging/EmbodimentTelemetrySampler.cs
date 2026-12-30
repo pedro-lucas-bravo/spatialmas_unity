@@ -29,6 +29,8 @@ namespace SpatialMAS.Logging
         private readonly List<XRInputSubsystem> _inputSubsystems = new List<XRInputSubsystem>();
         private readonly HashSet<XRInputSubsystem> _subscribedInputs = new HashSet<XRInputSubsystem>();
         private string _lastScenarioState;
+        private CrowdPack _recordedPack;
+        private string _packSession;
         private string _lastSessionId, _trackingSession;
         private bool _trackingOriginUpdated;
         private float _sampleTimer, _flushTimer;
@@ -45,6 +47,11 @@ namespace SpatialMAS.Logging
             public bool paused;
         }
         [Serializable] private class ParameterChange { public string name; public float value; }
+        [Serializable] private class PackState
+        {
+            public int formatVersion, scenarioId;
+            public string packId, packVersion, packName, colourMapRgb8;
+        }
         [Serializable] private class PresetChange { public int presetIndex; }
         [Serializable] private class TrackingFrame
         {
@@ -67,6 +74,7 @@ namespace SpatialMAS.Logging
             _platform = platform; _camera = camera != null ? camera : Camera.main;
             _boundaries = boundaries; _arrows = arrows;
             _sampleRateHz = Mathf.Clamp(sampleRateHz, 5f, 120f);
+            if (_recorder != null) _recorder.RecordingStarted += LogPackState;
             if (_scenarios != null)
             {
                 _scenarios.OnScenarioChanged += HandleScenarioChanged;
@@ -78,6 +86,7 @@ namespace SpatialMAS.Logging
 
         private void Unsubscribe()
         {
+            if (_recorder != null) _recorder.RecordingStarted -= LogPackState;
             if (_scenarios == null) return;
             _scenarios.OnScenarioChanged -= HandleScenarioChanged;
             _scenarios.WorldActionExecuted -= LogWorldAction;
@@ -90,7 +99,11 @@ namespace SpatialMAS.Logging
             foreach (var input in _subscribedInputs) input.trackingOriginUpdated -= HandleTrackingOriginUpdated;
         }
         private void HandleTrackingOriginUpdated(XRInputSubsystem _) => _trackingOriginUpdated = true;
-        private void LogWorldAction(string type, string payload) => _recorder?.LogEvent(type, payload, Time.frameCount);
+        private void LogWorldAction(string type, string payload)
+        {
+            _recorder?.LogEvent(type, payload, Time.frameCount);
+            if (type == "clear_all") LogPackState();
+        }
 
         private void HandleScenarioChanged(IScenarioModule _) => LogScenarioState();
         private void HandleParameter(string name, float value)
@@ -98,9 +111,36 @@ namespace SpatialMAS.Logging
         private void HandlePreset(int preset)
             => _recorder?.LogEvent("scenario_preset", JsonUtility.ToJson(new PresetChange { presetIndex = preset }), Time.frameCount);
 
+        private void LogPackState()
+        {
+            if (_scenarios == null || _recorder == null || !_recorder.IsRecording) return;
+            // Snapshot the actual pixels even when recording and stopping
+            // within one frame, or when Companion has already disconnected.
+            var pack = _scenarios.ActivePack;
+            if (_packSession != _recorder.SessionId)
+            {
+                _packSession = _recorder.SessionId;
+                _recordedPack = null;
+            }
+            if (_recordedPack != pack)
+            {
+                if (pack == null)
+                    _recorder.LogEvent("scenario_pack_unloaded", "{}", Time.frameCount);
+                else
+                    _recorder.LogEvent("scenario_pack", JsonUtility.ToJson(new PackState
+                    {
+                        formatVersion = CrowdPack.Format, scenarioId = _scenarios.ActiveScenarioId,
+                        packId = pack.Id, packVersion = pack.Version, packName = pack.Name,
+                        colourMapRgb8 = pack.Map.Rgb8
+                    }), Time.frameCount);
+                _recordedPack = pack;
+            }
+        }
+
         private void LogScenarioState()
         {
             if (_scenarios == null) return;
+            LogPackState();
             string state = JsonUtility.ToJson(new ScenarioState
             {
                 scenarioId = _scenarios.ActiveScenarioId, scenarioName = _scenarios.ActiveScenarioName,

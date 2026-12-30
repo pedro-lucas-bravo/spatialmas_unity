@@ -23,6 +23,8 @@ namespace SpatialMAS.Scenarios.BuiltIn
         private float _humanRepulsionStrength = 2.2f;
         private ScenarioLayout _lastLayout;
         private bool _hasLayout;
+        public CrowdPack ActivePack { get; private set; }
+        private (int count, float speed, float space, float repulsion, ScenarioLayout layout) _beforePack;
 
         private Vector3[] _positions;
         private Vector3[] _velocities;
@@ -31,7 +33,9 @@ namespace SpatialMAS.Scenarios.BuiltIn
 
         private static readonly int[] s_DMinor9ChordNotes = { 50, 57, 60, 62, 64, 65, 69, 72, 74, 76 };
 
-        public void OnScenarioStart(ScenarioContext context)
+        public void OnScenarioStart(ScenarioContext context) => Start(context, null);
+
+        internal void Start(ScenarioContext context, CrowdPack pack)
         {
             if (!_hasLayout || _lastLayout != context.Layout)
                 _cruiseSpeed = context.Layout == ScenarioLayout.RoomScale ? 1.2f : 0.65f;
@@ -42,6 +46,15 @@ namespace SpatialMAS.Scenarios.BuiltIn
             {
                 _personalSpaceRadius = _ctx.Embodiment.UserRepellerRadiusMeters;
                 _humanRepulsionStrength = _ctx.Embodiment.UserRepellerForce;
+            }
+            if (pack != null && pack != ActivePack)
+            {
+                _beforePack = (_agentCount, _cruiseSpeed, _personalSpaceRadius, _humanRepulsionStrength, _lastLayout);
+                ActivePack = pack;
+                _agentCount = pack.Count;
+                _cruiseSpeed = pack.Speed;
+                SetParameter("personalSpace", pack.PersonalSpace);
+                SetParameter("repulsion", pack.Repulsion);
             }
             RebuildCrowd();
         }
@@ -73,6 +86,11 @@ namespace SpatialMAS.Scenarios.BuiltIn
                 _pulseTimers[i] = (float)rng.NextDouble() * 1.5f;
 
                 _ctx.Bus.SetAgentPositionUnity(i, _positions[i]);
+                if (ActivePack != null)
+                {
+                    var head = _ctx.Embodiment != null ? _ctx.Embodiment.HeadPositionWorld : center;
+                    _ctx.Bus.SetAgentColor(i, ActivePack.Map.Sample(Proximity(_positions[i], head)));
+                }
                 _ctx.Bus.SetAgentSynthParam(i, NativeDspSynthesizer.CC_OscillatorWaveform, (float)SynthWaveformType.Triangle);
                 _ctx.Bus.SetAgentSynthParam(i, NativeDspSynthesizer.CC_AttackPrimary, 0.02f);
                 _ctx.Bus.SetAgentSynthParam(i, NativeDspSynthesizer.CC_DecayPrimary, 0.12f);
@@ -81,6 +99,9 @@ namespace SpatialMAS.Scenarios.BuiltIn
                 _ctx.Bus.SetAgentSynthParam(i, NativeDspSynthesizer.CC_GainPrimary, 0.12f);
             }
         }
+
+        private float Proximity(Vector3 position, Vector3 head) =>
+            1f - Mathf.Clamp01(Vector3.Distance(position, head) / Mathf.Max(.2f, _personalSpaceRadius * 1.6f));
 
         public void OnScenarioTick(float deltaTime)
         {
@@ -125,12 +146,13 @@ namespace SpatialMAS.Scenarios.BuiltIn
                 }
 
                 // Proximity to human drives color (Teal -> Coral) and pulse rate
-                float distToHuman = Vector3.Distance(_positions[i], userHead);
-                float proximity01 = 1.0f - Mathf.Clamp01(distToHuman / Mathf.Max(0.2f, _personalSpaceRadius * 1.6f));
+                float proximity01 = Proximity(_positions[i], userHead);
 
                 Color calmTeal = new Color(0.10f, 0.82f, 0.88f, 1.0f);
                 Color alertCoral = new Color(1.0f, 0.32f, 0.18f, 1.0f);
-                _ctx.Bus.SetAgentColor(i, Color.Lerp(calmTeal, alertCoral, proximity01));
+                _ctx.Bus.SetAgentColor(i, ActivePack != null
+                    ? ActivePack.Map.Sample(proximity01)
+                    : Color.Lerp(calmTeal, alertCoral, proximity01));
 
                 _pulseTimers[i] -= dt * (1.0f + proximity01 * 4.0f);
                 if (_pulseTimers[i] <= 0f)
@@ -242,9 +264,28 @@ namespace SpatialMAS.Scenarios.BuiltIn
 
         public void OnScenarioStop()
         {
+            UnloadPack();
             if (_ctx.Bus != null)
             {
                 _ctx.Bus.SetAgentMute(-1, true);
+            }
+        }
+
+        internal void UnloadPack()
+        {
+            if (ActivePack == null) return;
+            ActivePack = null;
+            _positions = null;
+            _agentCount = _beforePack.count;
+            _cruiseSpeed = _beforePack.speed;
+            _lastLayout = _beforePack.layout;
+            _personalSpaceRadius = _beforePack.space;
+            _humanRepulsionStrength = _beforePack.repulsion;
+            // The embodiment also accepts a wider range via /xr/user/repeller.
+            if (_ctx.Embodiment != null)
+            {
+                _ctx.Embodiment.UserRepellerRadiusMeters = _personalSpaceRadius;
+                _ctx.Embodiment.UserRepellerForce = _humanRepulsionStrength;
             }
         }
 

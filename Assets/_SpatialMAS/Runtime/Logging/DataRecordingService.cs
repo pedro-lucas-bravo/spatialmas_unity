@@ -100,6 +100,8 @@ namespace SpatialMAS.Logging
             if (shouldRecord) StartRecording(); else StopRecording();
         }
 
+        internal event Action RecordingStarted;
+
         public void StartRecording(string sessionTag = null)
         {
             lock (_lock)
@@ -157,6 +159,7 @@ namespace SpatialMAS.Logging
                 WriteCalibrationLocked(initialCalibration);
                 WriteEventLocked("RecordingStarted", "{}", -1);
             }
+            RecordingStarted?.Invoke();
         }
 
         private string CreateSessionDirectory(DateTime start)

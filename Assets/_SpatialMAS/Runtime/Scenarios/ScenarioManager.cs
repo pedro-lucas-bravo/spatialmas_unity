@@ -33,6 +33,7 @@ namespace SpatialMAS.Scenarios
 
         public IReadOnlyList<IScenarioModule> RegisteredScenarios => _scenarios;
         public IScenarioModule ActiveScenario => _activeScenario;
+        public CrowdPack ActivePack => (_activeScenario as CrowdAvoidanceScenario)?.ActivePack;
         public int ActiveScenarioId => _activeScenario != null ? _activeScenario.ScenarioId : 0;
         public string ActiveScenarioName => _activeScenario != null ? _activeScenario.DisplayName : "None";
         public bool IsPaused => _isPaused;
@@ -114,7 +115,15 @@ namespace SpatialMAS.Scenarios
 
         private void LoadScenarioById(int scenarioId, string source) => LoadScenario(scenarioId, source);
 
-        private void LoadScenario(int scenarioId, string source)
+        public void LoadPack(CrowdPack pack)
+        {
+            if (pack == null) throw new ArgumentNullException(nameof(pack));
+            SetNextScenarioCenter(pack.CenterMeters);
+            SetNextLayout(pack.Layout);
+            LoadScenario(1, "osc", pack);
+        }
+
+        private void LoadScenario(int scenarioId, string source, CrowdPack pack = null)
         {
             IScenarioModule target = null;
             for (int i = 0; i < _scenarios.Count; i++)
@@ -131,24 +140,33 @@ namespace SpatialMAS.Scenarios
             bool switched = _activeScenario != null && ActiveScenarioId != scenarioId;
             var action = DescribeCleanup(source, scenarioId);
             _isPaused = false;
-            _activeScenario?.OnScenarioStop();
+            if (pack != null && pack == ActivePack)
+                _context.Bus?.SetAgentMute(-1, true); // Reset retains the map and live parameters.
+            else
+                _activeScenario?.OnScenarioStop();
             ClearWorld();
 
             ActiveLayout = _context.Layout;
             ActiveScenarioCenter = _context.ScenarioCenter;
             _activeScenario = target;
-            _activeScenario.OnScenarioStart(_context);
+            if (target is CrowdAvoidanceScenario crowd && pack != null)
+                crowd.Start(_context, pack);
+            else
+                target.OnScenarioStart(_context);
             OnScenarioChanged?.Invoke(_activeScenario);
             if (switched && source != null)
                 WorldActionExecuted?.Invoke("scenario_switch", JsonUtility.ToJson(action));
             Debug.Log($"[ScenarioManager] Activated Scenario [{_activeScenario.ScenarioId}]: {_activeScenario.DisplayName}");
         }
 
-        public void ResetActiveScenario() => LoadScenario(ActiveScenarioId, null);
+        // Reset rebuilds the active pack. A fresh built-in load, even with the
+        // same scenario ID, deliberately returns to the standard colour map.
+        public void ResetActiveScenario() => LoadScenario(ActiveScenarioId, null, ActivePack);
 
         public void ClearAll(string source)
         {
             var action = DescribeCleanup(source, ActiveScenarioId);
+            if (_activeScenario is CrowdAvoidanceScenario crowd) crowd.UnloadPack();
             ClearWorld();
             WorldActionExecuted?.Invoke("clear_all", JsonUtility.ToJson(action));
         }

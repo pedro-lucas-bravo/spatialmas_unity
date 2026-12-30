@@ -153,6 +153,8 @@ namespace SpatialMAS.Networking
             }
 
             var args = new List<object>(argCount);
+            bool packLoad = address == "/scenario/pack/load";
+            if (packLoad && (length > 1024 || argCount != 16)) return false;
             for (int i = 1; i < typeTags.Length; i++)
             {
                 char tag = typeTags[i];
@@ -203,6 +205,14 @@ namespace SpatialMAS.Networking
             }
 
             message = new OscMessage(address, args.ToArray());
+            // Legacy traffic tolerates truncated strings and converts T/F to
+            // integers. A one-shot launch must round-trip exactly, including
+            // the image terminator and padding. This check runs only on load.
+            if (packLoad && !buffer.AsSpan(offset, length).SequenceEqual(EncodeMessage(message)))
+            {
+                message = default;
+                return false;
+            }
             return true;
         }
 

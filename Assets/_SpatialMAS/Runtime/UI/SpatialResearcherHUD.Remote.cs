@@ -1,5 +1,6 @@
 using System;
 using SpatialMAS.Core;
+using SpatialMAS.Scenarios;
 using UnityEngine;
 
 namespace SpatialMAS.UI
@@ -43,6 +44,23 @@ namespace SpatialMAS.UI
 
     public partial class SpatialResearcherHUD
     {
+        internal CrowdPack ActivePack => _scenarioManager?.ActivePack;
+
+        internal string LaunchPack(CrowdPack pack)
+        {
+            if (_scenarioManager == null) return "Scenario manager unavailable.";
+            if (_recorder?.IsRecording == true || _joints?.IsRecording == true)
+                return "Stop recording before launching a pack.";
+            if (_recorder?.HandReplayActive == true || ReplayActive)
+                return "Close hand replay before launching a pack.";
+            SetClearConfirmation(false);
+            _confirmedTarget = _pendingPresetToApply = -1;
+            _pendingResetScenario = false;
+            _scenarioManager.LoadPack(pack);
+            _nextPanelStatusRefresh = 0f;
+            return null;
+        }
+
         public ResearcherView ReadResearcherView()
         {
             bool headset = IsHeadsetActive;

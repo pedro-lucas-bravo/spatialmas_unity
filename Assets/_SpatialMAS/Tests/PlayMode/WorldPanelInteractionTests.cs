@@ -146,6 +146,29 @@ namespace SpatialMAS.Tests.PlayMode
         }
 
         [Test]
+        public void BuiltInCrowdButtonAsksBeforeReplacingAnActiveColourMap()
+        {
+            var manager = NewObject("Scenarios").AddComponent<ScenarioManager>();
+            manager.Initialize(_bus, Vector3.zero, null, null);
+            typeof(SpatialResearcherHUD).GetField("_scenarioManager", BindingFlags.Instance | BindingFlags.NonPublic)
+                .SetValue(_hud, manager);
+            Assert.IsTrue(CrowdPack.TryCreate("0123456789abcdef0123456789abcdef", "lab.crowd", "1.0.0",
+                "Lab map", 0, Vector3.zero, 8, .6f, .7f, 1f, "102030ffffff", out var pack));
+            manager.LoadPack(pack);
+            var button = Panel.Find("Run Content/1 · Crowd Avoidance").GetComponent<Button>();
+            button.onClick.Invoke();
+            var dialog = Panel.Find("Clear Confirmation");
+            Assert.IsTrue(dialog.gameObject.activeSelf);
+            Assert.AreSame(pack, manager.ActivePack);
+            dialog.Find("Confirmation backdrop/Confirm").GetComponent<Button>().onClick.Invoke();
+            Invoke(_hud, "ProcessDeferredUiActions");
+            Assert.AreEqual(1, manager.ActiveScenarioId);
+            Assert.IsNull(manager.ActivePack);
+            button.onClick.Invoke();
+            Assert.IsFalse(dialog.gameObject.activeSelf);
+        }
+
+        [Test]
         public void PanelTabs_ShowOnePageAndKeepClearAllBehindConfirmation()
         {
             var run = Panel.Find("Run Content").gameObject;

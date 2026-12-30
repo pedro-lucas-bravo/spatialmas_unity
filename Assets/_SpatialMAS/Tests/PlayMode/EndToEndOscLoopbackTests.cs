@@ -1,5 +1,7 @@
 using System.Collections;
 using System.Collections.Generic;
+using System.IO;
+using System.Linq;
 using System.Net;
 using System.Net.Sockets;
 using NUnit.Framework;
@@ -7,6 +9,7 @@ using SpatialMAS.Agents;
 using SpatialMAS.Core;
 using SpatialMAS.Environment;
 using SpatialMAS.LocalComm;
+using SpatialMAS.Logging;
 using SpatialMAS.Networking;
 using SpatialMAS.Scenarios;
 using UnityEngine;
@@ -27,7 +30,7 @@ namespace SpatialMAS.Tests.PlayMode
             public readonly TestWorldPanelHud Hud;
             public readonly ScenarioManager Scenarios;
 
-            public ResearcherLoopback()
+            public ResearcherLoopback(SpatialMAS.Logging.DataRecordingService recorder = null)
             {
                 var mapper = new SpatialCoordinateMapper();
                 Router = new OscProtocolRouter(Bus, mapper, _server, _client);
@@ -36,7 +39,7 @@ namespace SpatialMAS.Tests.PlayMode
                 var panel = new GameObject("Panel");
                 panel.transform.SetParent(_root.transform);
                 Hud = panel.AddComponent<TestWorldPanelHud>();
-                Hud.Initialize(Bus, mapper, Scenarios, null, null, null, _server, _client, null, null);
+                Hud.Initialize(Bus, mapper, Scenarios, null, null, null, _server, _client, recorder, null);
                 Router.BindResearcher(Hud);
             }
 
@@ -78,6 +81,171 @@ namespace SpatialMAS.Tests.PlayMode
                 _owner.Dispose();
                 _server.Dispose();
                 Object.DestroyImmediate(_root);
+            }
+        }
+
+        private static object[] PackRequest(int revision) => new object[]
+        {
+            2, revision, "0123456789abcdef0123456789abcdef", "org.lab.feedback", "1.0.0", "Lab feedback",
+            1, 0, 20f, 1200f, -550f, 16, .65f, .65f, 1.5f, "2255ff22ff55ff2255"
+        };
+
+        [UnityTest]
+        public IEnumerator RecordingSnapshotsTheActiveMapOncePerTrialAndLogsItsRemoval()
+        {
+            string folder = Path.Combine(Path.GetTempPath(), "SpatialMAS_Pack_" + System.Guid.NewGuid().ToString("N"));
+            var root = new GameObject();
+            try
+            {
+                var bus = new SimulationCommandBus();
+                using var recorder = new DataRecordingService(bus, folder);
+                var scenarios = root.AddComponent<ScenarioManager>();
+                scenarios.Initialize(bus, Vector3.zero, null, null);
+                var sampler = root.AddComponent<EmbodimentTelemetrySampler>();
+                sampler.Initialize(recorder, null, null, scenarios, null, null);
+                Assert.IsTrue(CrowdPack.TryCreate("00001111222233334444555566667777", "org.lab.pack", "1.2.0",
+                    "Lab map", 1, Vector3.zero, 8, .6f, .8f, 2f, "FF00FFFF00FF", out var pack));
+                scenarios.LoadPack(pack);
+                recorder.StartRecording();
+                scenarios.ClearAll("local");
+                recorder.StopRecording();
+                var shortTrial = File.ReadAllText(recorder.ActiveEventsCsvPath);
+                StringAssert.Contains("org.lab.pack", shortTrial);
+                StringAssert.Contains("scenario_pack_unloaded", shortTrial);
+                scenarios.LoadPack(pack);
+                for (int trial = 0; trial < 2; trial++)
+                {
+                    recorder.StartRecording();
+                    yield return null;
+                    scenarios.SetPaused(true);
+                    yield return null;
+                    if (trial == 1) scenarios.LoadScenarioById(0);
+                    recorder.StopRecording();
+                    var rows = File.ReadAllLines(recorder.ActiveEventsCsvPath);
+                    var launched = rows.Single(row => row.Contains("org.lab.pack"));
+                    StringAssert.Contains("scenario_pack", launched);
+                    StringAssert.Contains("1.2.0", launched);
+                    StringAssert.Contains("ff00ffff00ff", launched);
+                    Assert.AreEqual(trial, rows.Count(row => row.Contains("scenario_pack_unloaded")));
+                }
+            }
+            finally
+            {
+                Object.DestroyImmediate(root);
+                if (Directory.Exists(folder)) Directory.Delete(folder, true);
+            }
+        }
+
+        [Test]
+        public void PackLoadRequiresOwnerAndFreshRevisionAndSurvivesLostReplies()
+        {
+            using var link = new ResearcherLoopback();
+            using var other = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
+            var revision = link.Connect().GetInt(1);
+            var request = PackRequest(revision);
+            link.Send("/scenario/pack/load", request);
+            link.Receive("/error");
+            link.Send("/scenario/pack/get");
+            var support = link.Receive("/scenario/pack/state");
+            Assert.AreEqual(2, support.GetInt(0));
+            Assert.AreEqual("", support.Arguments[2]);
+            link.SendFrom(other, "/scenario/pack/load", request);
+            Assert.IsNull(link.Scenarios.ActivePack);
+
+            foreach (var invalid in new (int index, object value)[] {
+                (0, 3), (6, 2), (8, float.NaN), (11, 16f), (12, -1f), (15, "not a map") })
+            {
+                var bad = PackRequest(revision);
+                bad[invalid.index] = invalid.value;
+                link.Send("/scenario/pack/load", bad);
+                Assert.AreEqual("/scenario/pack/load", link.Receive("/error").Arguments[0]);
+                Assert.AreEqual(revision, link.Receive("/researcher/state").GetInt(1));
+                Assert.AreEqual("", link.Receive("/scenario/pack/state").Arguments[3]);
+                Assert.AreEqual(0, link.Scenarios.ActiveScenarioId);
+                Assert.AreEqual(Vector3.zero, link.Scenarios.NextScenarioCenter);
+            }
+
+            link.Send("/scenario/pack/load", request);
+            var view = link.Receive("/researcher/state");
+            var receipt = link.Receive("/scenario/pack/state");
+            Assert.AreEqual(1, view.GetInt(11));
+            Assert.Greater(view.GetInt(1), revision);
+            Assert.AreEqual(view.GetInt(1), receipt.GetInt(1));
+            Assert.AreEqual(request[2], receipt.Arguments[2]);
+            Assert.AreEqual(request[15], receipt.Arguments[6]);
+            Assert.AreEqual(new Vector3(.02f, 1.2f, -.55f), link.Scenarios.ActiveScenarioCenter);
+            var initial = link.Scenarios.ActivePack;
+            link.Send("/scenario/pack/load", request);
+            link.Receive("/error");
+            link.Receive("/researcher/state");
+            link.Receive("/scenario/pack/state");
+            Assert.AreSame(initial, link.Scenarios.ActivePack);
+            link.Send("/researcher/get");
+            link.Receive("/researcher/state");
+            CollectionAssert.AreEqual(receipt.Arguments, link.Receive("/scenario/pack/state").Arguments);
+            link.Send("/scenario/load", 1);
+            Assert.Greater(link.Receive("/researcher/state").GetInt(1), view.GetInt(1));
+            Assert.AreEqual("", link.Receive("/scenario/pack/state").Arguments[3]);
+        }
+
+        [Test]
+        public void NewFeedbackOwnerCanReadTheSamePackButMustSubscribeAgain()
+        {
+            using var link = new ResearcherLoopback();
+            using var other = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
+            var revision = link.Connect().GetInt(1);
+            link.Send("/scenario/pack/get");
+            link.Receive("/scenario/pack/state");
+            link.Send("/scenario/pack/load", PackRequest(revision));
+            link.Receive("/researcher/state");
+            var active = link.Receive("/scenario/pack/state");
+            var pack = link.Scenarios.ActivePack;
+            link.SendFrom(other, "/connect", "127.0.0.1", ((IPEndPoint)other.Client.LocalEndPoint).Port);
+            link.Send("/scenario/pack/load", PackRequest(active.GetInt(1)));
+            link.SendFrom(other, "/scenario/pack/load", PackRequest(active.GetInt(1)));
+            Assert.AreSame(pack, link.Scenarios.ActivePack);
+            link.SendFrom(other, "/researcher/get");
+            link.SendFrom(other, "/scenario/pack/get");
+            other.Client.ReceiveTimeout = 2000;
+            IPEndPoint sender = null;
+            var replies = new List<OscMessage>();
+            for (int i = 0; i < 4; i++)
+            {
+                byte[] bytes = other.Receive(ref sender);
+                OscPacketCodec.DecodePacket(bytes, 0, bytes.Length, replies);
+            }
+            Assert.AreEqual("/error", replies[1].Address);
+            Assert.AreEqual("/scenario/pack/state", replies[3].Address);
+            Assert.AreEqual(active.Arguments[2], replies[3].Arguments[2]);
+            Assert.Greater(replies[3].GetInt(1), active.GetInt(1));
+        }
+
+        [Test]
+        public void PackLaunchCannotReplaceARecordingOrReplay()
+        {
+            string dir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "SpatialMAS_" + System.Guid.NewGuid().ToString("N"));
+            try
+            {
+                using var recorder = new SpatialMAS.Logging.DataRecordingService(null, dir);
+                using var link = new ResearcherLoopback(recorder);
+                var revision = link.Connect().GetInt(1);
+                link.Send("/scenario/pack/get");
+                link.Receive("/scenario/pack/state");
+                recorder.StartRecording();
+                link.Send("/scenario/pack/load", PackRequest(revision));
+                StringAssert.Contains("recording", link.Receive("/error").GetString(1));
+                link.Receive("/researcher/state");
+                link.Receive("/scenario/pack/state");
+                Assert.IsTrue(recorder.IsRecording);
+                recorder.StopRecording();
+                Assert.IsTrue(recorder.TryBeginHandReplay());
+                link.Send("/scenario/pack/load", PackRequest(revision));
+                StringAssert.Contains("replay", link.Receive("/error").GetString(1));
+                Assert.AreEqual(0, link.Scenarios.ActiveScenarioId);
+            }
+            finally
+            {
+                if (System.IO.Directory.Exists(dir)) System.IO.Directory.Delete(dir, true);
             }
         }
 

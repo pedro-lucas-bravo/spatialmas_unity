@@ -68,7 +68,8 @@ namespace SpatialMAS.Networking
             // Log incoming OSC message for CSV recorder
             _bus.LogOscTraffic("IN", addr, msg.FormatArgumentsCsv());
 
-            if (addr == "/researcher/get" || addr == "/researcher/set")
+            if (addr == "/researcher/get" || addr == "/researcher/set" ||
+                addr == "/scenario/pack/get" || addr == "/scenario/pack/load")
             {
                 HandleResearcher(msg);
                 return;

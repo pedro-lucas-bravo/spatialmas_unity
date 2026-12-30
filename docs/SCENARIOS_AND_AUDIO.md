@@ -35,6 +35,16 @@ Implements the behavioral psychology & architectural crowd navigation use case f
   $$\mathbf{F}_{\text{human}, i} = A_{\text{rep}} \exp\!\left(\frac{R_{\text{personal}} - \|\mathbf{x}_i - \mathbf{x}_{\text{user}}\|}{0.35 R_{\text{personal}}}\right) \frac{\mathbf{x}_i - \mathbf{x}_{\text{user}}}{\|\mathbf{x}_i - \mathbf{x}_{\text{user}}\|}$$
 - **Sonification**: Proximity to the human participant shifts each agent's color from Calm Teal to Alert Coral, opens its Biquad LPF cutoff (`900 Hz` $\to$ `6500 Hz`), and accelerates rhythmic pulses quantized to a D-minor 9th chord.
 
+#### Runtime colour maps
+
+**Proximity Feedback** is a data-only add-on for Crowd Avoidance. Use **Run → Scenario packs → Try Proximity Feedback** in Companion or choose **Install pack** and select its separate `examples/proximity-feedback.json` file. Review the strip from distant to near. Select **Install colour map**, **Load pack**, then **Launch pack** after checking the centre. Wait for the active map name and version. No Python, hand streaming or recording is needed to use the pack.
+
+The example sets Compact layout, 16 pyramids, 0.65 m/s, 0.65 m personal space and 1.5 repulsion. Each pyramid changes from blue through violet to gold as it approaches the participant’s head. The map uses the existing proximity value `clamp01(1 − distanceToHead / max(0.2 m, 1.6 × personalSpace))`. In the example the first pixel applies at 1.04 m and beyond. Halfway along the strip corresponds to 0.52 m. The last pixel applies at zero distance. Intermediate values interpolate adjacent RGB samples. Hand avoidance, spatial sound, pulse timing and movement use their ordinary rules.
+
+The application decodes a one-row RGB8 image at runtime. Changing the image in a separately supplied pack requires no player rebuild. The map remains active after disconnect, pause, reset and agent-count changes. To compare with the standard colours at the same settings, choose **Use standard colours → Reload scenario** in Companion. In the headset select **Crowd Avoidance** again and confirm. Clear or switch scenes to release the map. Removing the saved file from Companion has no effect on an active scene.
+
+The headset logs the confirmed ID, version, name and actual pixels in a `scenario_pack` event in `session_events.csv`, including when recording starts after launch. A map removed during recording produces `scenario_pack_unloaded`. The base scene keeps ID 1. For reproducible comparisons keep the original pack, check the layout and centre, and record any subsequent parameter changes.
+
 ### Scenario 2: 3D Swarmalators (`SwarmalatorsScenario.cs`)
 Couples 3D spatial attraction/repulsion ($J$) and Kuramoto phase synchronization ($K$):
 $$\dot{\mathbf{x}}_i = \frac{1}{N-1} \sum_{j \neq i} \left[ \frac{\mathbf{x}_j - \mathbf{x}_i}{\|\mathbf{x}_j - \mathbf{x}_i\|} \big(1 + J \cos(\theta_j - \theta_i)\big) - \frac{\mathbf{x}_j - \mathbf{x}_i}{\|\mathbf{x}_j - \mathbf{x}_i\|^3} \right]$$

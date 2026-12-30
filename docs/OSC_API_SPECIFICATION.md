@@ -156,6 +156,24 @@ After subscription, an invalid or stale `/researcher/set` from the registered en
 
 For example, after receiving revision `7`, send `/researcher/set "participant" 1 7`. Confirm that a newer snapshot reports `participant=1` and `panel=0`. To restore access, send the key `"participant"` with value `0` and the **latest** revision. The paired left controller's X+Y recovery gesture and the local F8 key still work without a network connection.
 
+### 2.5 Runtime colour map packs
+
+Use one registered feedback socket on loopback or a trusted lab network. After `/connect` and a valid `/researcher/get` response, send `/scenario/pack/get` without arguments to subscribe. A format 2 response confirms support. An older app may be silent. Do not substitute a normal scene launch when support is unknown.
+
+| Address | Arguments in wire order |
+| --- | --- |
+| `/scenario/pack/get` | None. Subscribe or request the current state. |
+| `/scenario/pack/load` | `2, revision, token, id, version, name, 1, layout, x_mm, y_mm, z_mm, agentCount, speed, personalSpace, repulsion, rgb` |
+| `/scenario/pack/state` | `2, revision, token, id, version, name, rgb`. The last five fields are empty strings when no map is active. |
+
+Send one complete launch datagram (OSC tags `,iissssiifffifffs`, up to 1024 bytes). The first integer is the format and the second is the latest panel revision. Use a fresh token of 32 lowercase hex digits for each explicit launch. ID is 1–64 lowercase ASCII letters, digits, dots or hyphens starting with a letter or digit. Version is three dot-separated decimal numbers of up to six digits each without leading zeroes. Name is a trimmed 1–64 character label beginning with a letter or number. Subsequent characters may also be combining marks, spaces, dots, underscores, parentheses, apostrophes or hyphens.
+
+The scenario is always 1. Layout is 0 or 1. Supply three float32 XYZ millimetres, each within ±100000. Count is an integer from 4 to 120. Speed (0.1–3 m/s), personal space (0.2–2.5 m) and repulsion (0–10) must be float32, even for integral settings. The final string encodes a single row of 2–64 RGB8 pixels in distant-to-near order, six hex digits per pixel, without separators. For example, `3162d78e5edfffe88b` is a three-pixel map. State returns lowercase hex.
+
+The app validates the whole request before switching. A stale revision, invalid content, active recording or hand replay prevents launch. Unregistered senders are ignored. Malformed datagrams may be dropped. A rejected, decoded request from a subscribed operator returns `/error` and current state. Success advances the revision, including when replacing an existing Crowd Avoidance scene. The existing 18-field `/researcher/state` packet is unchanged.
+
+After subscription, each panel snapshot also sends `/scenario/pack/state`. Match both revisions, scenario 1, token, identity and pixels. Packets can arrive in either order. Recover a missing reply with `/researcher/get`, never an automatic second load. A feedback-owner change requires fresh subscriptions and leaves the scene intact. See [map lifecycle and recording](SCENARIOS_AND_AUDIO.md#runtime-colour-maps).
+
 ---
 
 ## 3. Outgoing OSC Endpoints (SpatialMAS $\to$ External Controller)

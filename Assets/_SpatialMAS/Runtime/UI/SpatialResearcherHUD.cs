@@ -462,6 +462,8 @@ namespace SpatialMAS.UI
         private string ConfirmationMessage()
         {
             if (_confirmationTarget == ClearTarget) return "Clear all agents, boundaries, and arrows and stop their audio?";
+            if (_confirmationTarget == 1 && ActivePack != null)
+                return "Return to standard Crowd Avoidance? The active colour map and current objects will be cleared.";
             var destination = _scenarioManager?.RegisteredScenarios;
             string name = _confirmationTarget.ToString();
             if (destination != null)
@@ -472,7 +474,7 @@ namespace SpatialMAS.UI
 
         private void RequestConfirmation(int target, string source)
         {
-            if (target == _scenarioManager?.ActiveScenarioId || _confirmedTarget != -1) return;
+            if ((target == _scenarioManager?.ActiveScenarioId && ActivePack == null) || _confirmedTarget != -1) return;
             _confirmationTarget = target;
             _confirmationSource = source;
             if (_confirmationText != null) _confirmationText.text = ConfirmationMessage();
@@ -951,7 +953,8 @@ namespace SpatialMAS.UI
                 int target = _confirmedTarget;
                 _confirmedTarget = -1;
                 if (target == ClearTarget) _scenarioManager?.ClearAll(_confirmedSource);
-                else if (target != _scenarioManager?.ActiveScenarioId) _bus?.LoadScenario(target, _confirmedSource);
+                else if (target != _scenarioManager?.ActiveScenarioId || ActivePack != null)
+                    _bus?.LoadScenario(target, _confirmedSource);
             }
 
             if (_pendingPresetToApply >= 0)
@@ -1091,7 +1094,8 @@ namespace SpatialMAS.UI
             int active = _scenarioManager?.ActiveScenarioId ?? 0;
             bool paused = _scenarioManager?.IsPaused ?? false;
             bool recording = _recorder?.IsRecording ?? false;
-            _worldHudStatusText.text = _scenarioManager?.ActiveScenarioName ?? "External OSC";
+            _worldHudStatusText.text = ActivePack != null ? "Crowd · " + ActivePack.Name :
+                _scenarioManager?.ActiveScenarioName ?? "External OSC";
             _runStatus.text = paused ? "Paused" : "Running";
             _runStatus.color = paused ? _panelPalette.paused : _panelPalette.running;
             _recordStatus.text = recording ? "Recording" : "Not recording";
@@ -1313,6 +1317,7 @@ namespace SpatialMAS.UI
             // Built-in scenarios (0..5)
             int activeId = _scenarioManager != null ? _scenarioManager.ActiveScenarioId : 0;
             GUILayout.Label($"<b>Scenarios (Active: #{activeId} {(isPaused ? "[PAUSED]" : "")}):</b>");
+            if (ActivePack != null) GUILayout.Label($"Colour map: {ActivePack.Name} v{ActivePack.Version}");
             if (GUILayout.Button("0. External OSC Mode (HS-ims Port 6011)")) RequestConfirmation(0, "desktop_ui");
             if (GUILayout.Button("1. Crowd Navigation & Human Avoidance")) RequestConfirmation(1, "desktop_ui");
             if (GUILayout.Button("2. 3D Swarmalators (Sync & Swarm)")) RequestConfirmation(2, "desktop_ui");

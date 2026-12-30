@@ -18,6 +18,7 @@ namespace SpatialMAS.Networking
             {
                 _requestedJointState = false;
                 _researcherSubscribed = false;
+                _packSubscribed = false;
                 _registered = false;
             }
             // An empty legacy alive ping must not register the default localhost receiver.

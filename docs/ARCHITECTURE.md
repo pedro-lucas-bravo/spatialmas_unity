@@ -119,6 +119,18 @@ Before prioritising these capabilities, identify a lab or studio workflow that t
 
 ---
 
+### ADR-006 — Runtime colour maps for Qualification
+
+Milestone 2 includes a runtime asset loader. Companion manages a local collection of versioned JSON files. Format 1 describes settings for an existing scene. Format 2 adds one RGB8 image to Crowd Avoidance. [Proximity Feedback](SCENARIOS_AND_AUDIO.md#runtime-colour-maps) is an example. The headset has no dependency on the collection or a particular pack ID.
+
+The registered operator submits a complete, bounded [OSC launch](OSC_API_SPECIFICATION.md#25-runtime-colour-map-packs). The router checks ownership, subscription and revision. [CrowdPack](../Assets/_SpatialMAS/Runtime/Scenarios/CrowdPack.cs) validates the inputs and decodes pixels on the main thread. Only after these checks and the recorder and replay checks can the scenario manager switch scenes. A missing confirmation permits a readback. Automatically resending a launch could destroy the running scene.
+
+Crowd Avoidance owns the active map in memory and samples it on spawn and each simulation step. The scenario remains independent of Companion after launch. Reset keeps the map. A fresh built-in load, clear, or scenario switch releases it and restores the previous crowd and user-repeller settings. The headset records the map at recording start and reports it to a reconnecting operator. The built-in scenes remain independently usable on the headset.
+
+New compiled simulation logic still uses the developer module interface. Executable packages, external file resolution, a public registry, dependency installation and commercial distribution are outside the colour-map loader.
+
+---
+
 ## 4. Threading & Concurrency Model
 
 | Thread | Component | Synchronization Mechanism |

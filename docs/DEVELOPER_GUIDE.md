@@ -68,6 +68,8 @@ Windows Link testing additionally requires the Meta OpenXR runtime and Link's de
 
 ## 4. Authoring a New Modular Scenario ("Logic Pack")
 
+For a runtime visual add-on, see [Crowd Avoidance colour maps](SCENARIOS_AND_AUDIO.md#runtime-colour-maps) and the [OSC contract](OSC_API_SPECIFICATION.md#25-runtime-colour-map-packs). An installed app accepts new compatible maps without recompilation. The steps below add a new compiled behaviour and require a rebuilt app.
+
 To add a new scenario (or commercial Logic Pack):
 1. Create a class implementing [`IScenarioModule`](../Assets/_SpatialMAS/Runtime/Scenarios/IScenarioModule.cs):
    ```csharp

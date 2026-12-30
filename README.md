@@ -37,6 +37,7 @@ All runtime and saved poses use Unity XYZ (X right, Y up, Z forward), meters, an
 
 - **[Complete Setup & Usage Guide (`docs/SETUP_AND_USAGE_GUIDE.md`)](./docs/SETUP_AND_USAGE_GUIDE.md)** *(Start here for step-by-step Unity setup, Unity CLI commands, Meta Quest 3 / Apple Vision Pro deployment, external OSC, and Wi-Fi CSV export)*
 - **[System Architecture & ADRs (`docs/ARCHITECTURE.md`)](./docs/ARCHITECTURE.md)**
+- **[Proximity Feedback and runtime colour maps](./docs/SCENARIOS_AND_AUDIO.md#runtime-colour-maps)** for installing, running and verifying a Crowd Avoidance add-on from Companion.
 - **[Complete OSC v1 & v2 API Specification (`docs/OSC_API_SPECIFICATION.md`)](./docs/OSC_API_SPECIFICATION.md)**
 - **[Unity 6 Developer & Logic Pack Guide (`docs/DEVELOPER_GUIDE.md`)](./docs/DEVELOPER_GUIDE.md)**
 - **[Scenarios & DSP Audio Mathematical Reference (`docs/SCENARIOS_AND_AUDIO.md`)](./docs/SCENARIOS_AND_AUDIO.md)**

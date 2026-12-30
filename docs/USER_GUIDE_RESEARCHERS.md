@@ -362,6 +362,8 @@ One row per logged event. Use the elapsed time and payload to identify periods w
 | `tracking_frame` | `revision` identifies the new tracking frame. `position_m` is its world position, `rotation_xyzw` its world orientation and `scale` its per-axis scale. `coordinatesValid` reports the unit-scale check. `reason` is `initial`, `tracking_origin_updated` or `rig_transform_changed`. |
 | `scenario_state` | `scenarioId` and `scenarioName` identify the active scenario. `activeLayout` and `activeCenter_m` describe its current layout and centre. `nextLayout` and `nextCenter_m` are the settings for the next load. `paused` records whether simulation is paused. Centres have world x, y, z in metres. |
 | `scenario_parameter` | `name` identifies the scenario parameter and `value` gives the number supplied. Its unit and meaning depend on the parameter and scene. |
+| `scenario_pack` | Identifies the colour map in use when recording starts. `packId`, `packVersion` and `packName` identify the add-on. `formatVersion` identifies the pack format and `scenarioId` identifies the scene. Each group of six digits in `colourMapRgb8` is one hexadecimal RGB colour, ordered from distant to near. |
+| `scenario_pack_unloaded` | The scene stopped using the colour map during recording. The payload is an empty JSON object. |
 | `scenario_preset` | `presetIndex` identifies the selected preset for this scenario. |
 | `scenario_switch`, `clear_all` | `source` identifies the requester. `fromScenario` and `toScenario` are the previous and destination scenario IDs. `agentsRemoved`, `boundariesRemoved` and `arrowsRemoved` report category counts before clearing the world (−1 if unavailable). |
 
@@ -427,6 +429,7 @@ Check alignment again after the headset wakes or the tracking origin changes. Th
 Use the scene and preset names shown in your delivered build. These examples illustrate activities you can select for a session.
 
 - **1 · [Crowd Avoidance](crowd-avoidance.html).** Move among virtual pyramids and observe changes in their motion and sound.
+  - To try a different colour map, open **Run → Scenario packs → Try Proximity Feedback** in Companion. Select **Install colour map**, **Load pack**, then **Launch pack**. Wait for **Active colour map** and the pack version before recording. Blue pyramids turn violet and then gold as they approach the participant’s head. To return to standard colours, choose **Use standard colours** and **Reload scenario**.
 - **2 · [Swarmalators](swarmalators.html).** Move a coloured cube and listen as the rhythms of neighbouring objects change.
 - **3 · Attractors.** Move a cyan attractor or a red repeller to change the paths of nearby objects.
 - **4 · [Musical Encounters](musical-encounters.html).** Bring two red cubes close together to sustain a note. Move the green diamond to reposition the arena and its moving spheres.
