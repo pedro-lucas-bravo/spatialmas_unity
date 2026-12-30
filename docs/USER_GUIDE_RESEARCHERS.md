@@ -1,6 +1,8 @@
 # Run a participant session
 
-Use this guide to prepare an activity, collect participant data and check the files afterwards. With a Quest headset you can record the participant’s head and hand positions alongside the virtual objects. On desktop you can record how the participant moves objects and steers the virtual camera with a mouse and keyboard. For your first installation, [set up the app and export a test session](docs.html#first-session) before inviting a participant. To look up a field in an exported file, open the [Data Dictionary for Session Files](recording-data-dictionary.html).
+Choose the device running SpatialMAS. Before inviting a participant, [make and export a test recording](docs.html).
+
+The steps below use the controls in SpatialMAS. To manage a trial from a computer while the participant wears the headset, you can use [SpatialMAS Companion](#control-the-researcher-panel-from-a-computer).
 
 <details class="participant-information">
 <summary>App version and recording format</summary>
@@ -15,7 +17,7 @@ Use this guide to prepare an activity, collect participant data and check the fi
 
 ### Prepare the headset and the activity {#set-up-the-scene}
 
-1. **Check your equipment.** Open the supplied app on the Meta Quest 3 with hand tracking enabled. With your hands free, check that the headset shows your hands and that you can point and pinch. Have a computer with a browser on the same trusted network for downloading the recording. If you plan to hide the controls with **Participant Mode**, have the paired **left Touch controller** within the researcher’s reach.
+1. **Check your equipment.** Open SpatialMAS on the Meta Quest 3 with hand tracking enabled. Check that you can see your hands and point and pinch. Have a computer with a browser on the same trusted network for downloading the recording. Keep the paired **left Touch controller** within reach if you plan to use **Participant Mode**. If you have Companion, [check the connection](companion.html#connect) before the trial.
 2. **Open the Researcher Panel.** Touch the launcher on the back of your left hand with your right index finger for about one second. Point and pinch to select a control. If the panel is in the participant’s way, pinch and hold its title to reposition it. Choose **Pin in room** or **Follow user** to control where it appears.
 
     <details class="session-controls">
@@ -25,20 +27,22 @@ Use this guide to prepare an activity, collect participant data and check the fi
 
     **Exit.** On a standalone Quest, hold **X** and **Y** together on the paired **left Touch controller** for about two seconds, then release both. The **Researcher Panel** reappears.
 
-    **From the laptop.** With a compatible build, use [SpatialMAS Companion](#control-the-researcher-panel-from-a-computer) to enter or leave **Participant Mode**. Turning it off restores the panel. You can start and stop recording while the participant remains immersed. Keep the paired left controller available for recovery.
+    **From the computer.** With a compatible version of SpatialMAS, turn **Participant mode** on or off in [Companion](companion.html#participant-mode). Wait for confirmation. If the connection fails, use the left Touch controller to restore the panel.
 
     </details>
 
 3. **Prepare the trial conditions.** For a [built-in scenario](examples.html#scenes), open **Researcher Panel → Setup**. Choose **Next: Compact** for smaller objects in a smaller play area, or **Next: Room Layout** for larger objects spread over more space. Open **Run**, choose the scenario and confirm. The layout applies when the scenario loads or resets and can also change its starting speed. Select the preset for your study and check the starting position, space and sound.
 
-    For a trial designed in your own software, follow the [external controller connection guide](connect.html#connection). A controller can change a built-in scenario or create its own scene. For a controller that creates the objects, choose **Run → 0 · External OSC**. [Sound Orbits](python-controller.html#run) shows how to run a complete trial from a computer.
+    You can also [prepare a scene in Companion](companion.html#run). For a trial designed in your own software, [choose how to connect your controller](external-controllers.html#develop). It can change a built-in scenario or create its own scene. For a controller that creates objects, choose **Run → 0 · External OSC**, as in [Sound Orbits](python-controller.html#run).
 4. **Check the data you need.** For individual finger movements, [enable hand joint recording](#hand-joints) before making a [short test recording](docs.html#quest). Inspect its files to check that the app captured the head, hand or virtual object movements your study needs. If your study compares positions with a physical instrument, [set up a common spatial reference](#align-with-a-physical-reference-if-your-study-uses-one).
 
 ### Record the participant session and export the data {#record-the-task}
 
+**Using trial labels, notes or event markers?** [Start and stop the recording in Companion](#control-the-researcher-panel-from-a-computer) so they can be matched to the saved session. To record in the headset, follow these steps.
+
 1. **Start a fresh recording.** In **Researcher Panel → Session**, stop any test recording, then select **Start recording**. Check that the panel reports that recording is active.
 2. **Help the participant put on the headset.** Give the participant the task instructions. If you want to hide the researcher controls, select **Participant Mode** before passing them the headset. The scene and data collection continue while the panel and hand launcher are hidden. Help the participant put on and adjust the headset, then check that they can see the scene before asking them to begin.
-3. **Finish the session.** In Companion, stop recording and check that SpatialMAS confirms it has stopped. To finish in the headset instead, leave **Participant Mode** from Companion or hold **X and Y together on the paired left Touch controller** for about two seconds, then release both. Open **Session** and select **Stop recording**. The panel shows the last session ID.
+3. **Finish the session.** Take the headset back from the participant and put it on. If you used **Participant Mode**, hold **X and Y together on the paired left Touch controller** for about two seconds, then release both. Open **Session** and select **Stop recording**. Check that recording has stopped and the panel shows the last session ID.
 4. **Download the data.** Keep the app open and the headset awake. On the computer, enter the full **Log download address** shown under **Researcher Panel → Session** in the browser’s address bar, including the number after the colon. It may look like `http://192.168.1.40:8080/`. Use the address shown in your app. Select **Download session ZIP** beside the session’s start time (UTC). [Check the files](#keep-the-complete-recording) before starting the next participant.
 
 :::
@@ -49,10 +53,10 @@ Use this guide to prepare an activity, collect participant data and check the fi
 
 ### Prepare the computer and the activity {#desktop-controls}
 
-1. **Open the supplied desktop app.** Have a keyboard, mouse, and speakers or headphones ready if sound is part of the task. The same computer can run the scene and download the recording. Press **H** to show the **Researcher Panel** if it is hidden.
+1. **Open the supplied desktop app.** Have a keyboard and mouse ready, plus speakers or headphones if the task uses sound. Press **H** to show the **Researcher Panel** if it is hidden. If you use [Companion](#control-the-researcher-panel-from-a-computer) on the same computer, choose **This computer** when connecting.
 2. **Prepare the trial conditions.** For a [built-in scenario](examples.html#scenes), open **Setup**. Choose **Next: Compact** for smaller objects in a smaller area or **Next: Room Layout** for larger objects in a larger area. Press the scenario’s number key (**1–5**) and confirm if prompted. Layout and placement apply on the next load or reset. Select the preset under **Run** and set the initial view for your trial.
 
-    To run a trial from your own software, follow the [external controller connection guide](connect.html#connection). Keep the appropriate built-in scenario active if your program controls it. To start with an empty scene, press **0** for **External OSC**, as in [Sound Orbits](python-controller.html#run).
+    To run a trial from your own software, [choose how to connect your controller](external-controllers.html#develop). Keep the appropriate built-in scenario active if your program controls it. To start with an empty scene, press **0** for **External OSC**, as in [Sound Orbits](python-controller.html#run).
 3. **Check the participant’s controls.** Left-drag a movable object. Right-drag to orbit in the default orthographic view, middle-drag to pan and scroll to zoom. For a first-person task, select **Perspective** and check the starting viewpoint. Use **C** to recenter. In **Camera plane** drag mode, scroll while holding an object to change its depth.
 4. **Check the data you need.** Make a [short test recording](docs.html#desktop) while moving an object and changing the view. Check the object’s path in `object_state.csv`. In `xr_embodiment.csv`, use `HeadPos*` and `HeadRot*` for the virtual camera’s position and orientation. In a mouse-and-keyboard session, `HeadSource` is `DesktopCamera` and `HeadTracked` is 0. The camera pose is still usable for viewpoint analysis. Both hand tracking flags are 0. Ignore the hand pose and pinch fields for those rows, even when the pose columns contain numbers. Follow mouse-driven object movements in `object_state.csv`.
 
@@ -60,28 +64,48 @@ Use this guide to prepare an activity, collect participant data and check the fi
 
 1. **Start a fresh recording.** If the panel shows **Stop CSV [L]**, click it to finish the previous recording. Click **Start CSV [L]** and check that the button changes to **Stop CSV [L]**. Each start creates a new session.
 2. **Set the participant up at the computer.** Seat the participant at the computer with the mouse and keyboard and give them the task instructions. Press **H** to hide the panel or select **Session → Participant Mode** to hide the researcher controls, [hand joint display](#hand-joints) and status together. Data collection continues. Check that the participant can see the scene before asking them to begin.
-3. **Finish the session.** Use [Companion](#control-the-researcher-panel-from-a-computer) to stop recording, or use the desktop panel. Press **F8** to leave **Participant Mode**, or **H** to restore a hidden panel. Click **Stop CSV [L]** if recording is still active. Leave the app open.
+3. **Finish the session.** Press **F8** to leave **Participant Mode**, or **H** to restore a hidden panel. Click **Stop CSV [L]** and leave the app open.
 4. **Download the data.** On the same computer, enter the full address beside **Wi-Fi CSV Logs** in your browser’s address bar. It may look like `http://192.168.1.20:8080/`. Use the address shown in your app. Select **Download session ZIP** beside the session’s start time (UTC). [Check the files](#keep-the-complete-recording) before the next participant.
 
 :::
 
 ::::
 
-## Control the Researcher Panel from a computer {#control-the-researcher-panel-from-a-computer}
+## Manage a session with Companion {#control-the-researcher-panel-from-a-computer}
 
-SpatialMAS Companion is optional. You can still complete the entire session with the controls in SpatialMAS.
+[SpatialMAS Companion](companion.html) is an optional application in development. Check that your version of SpatialMAS supports the controls you need. For a guided example, [record a Crowd Avoidance trial](companion.html#first-trial).
 
-1. **Connect before the trial.** Open SpatialMAS on the headset or computer. In Companion, choose the same computer for desktop or Quest Link, or enter the standalone Quest's address on the trusted lab network. Wait for the panel and Participant Mode indicators to show current values. If they remain unavailable, use the local controls. Older builds may support recording commands without supporting the remote panel.
-2. **Choose what the participant sees.** Hiding the panel also hides its status indicators. The hand launcher remains available and the skeleton stays visible if enabled. Use **Participant Mode** to hide those as well. The scenario, recording and live data stream continue. Check the reported mode before beginning the task.
-3. **Restore access.** To bring back an ordinary hidden panel, show it from Companion. If **Participant Mode** is active, turn it off explicitly. The panel reopens. If you lose the connection, use **F8** on the computer running SpatialMAS or hold **X and Y** together on the paired left Touch controller for about two seconds and release both.
+1. **Connect before the trial.** Open SpatialMAS. In Companion, choose **Quest on Wi-Fi** for a standalone headset or **This computer** for desktop or Quest Link. [Test downloads and connect](companion.html#connect). Check the recorder and panel separately. Older versions may support recording without remote panel controls.
+2. **Prepare the activity.** In **Run**, check **Active scenario**. To change it, open **Selected scenario**, choose an activity and select **Launch scenario**. Wait for the new active name. Give instructions and help the participant put on the headset. **Hide panel** leaves the hand launcher available. **Participant mode** also hides the launcher, researcher overlay and status. Confirm the participant can see the scene.
+3. **Record in Companion.** In [Session](companion.html#session), enter a participant code and trial number. Leave **Download and verify after stop** selected. Select **Start recording** and wait for **Recording in progress** before asking the participant to begin. Use **Add marker** to note events. A marker reflects when Companion observed an event and may differ from the recording clock.
+4. **Stop and check the result.** Choose **Stop recording** in Companion and wait for confirmation. Open [Library](companion.html#library), select the saved recording and check the ZIP and any markers. If a trial is still unattached, [save it for manual matching](companion.html#review) before closing Companion.
+5. **Restore access.** Turn off **Participant mode** or choose **Show panel** if you only hid the panel. If the connection fails, hold **X and Y** together on the paired left Touch controller for about two seconds and release both, or press **F8** on the computer running SpatialMAS.
 
-The controls reflect changes made on either device. If a request stays pending or the headset changes first, check the latest state before trying again. Keep the app awake and avoid starting another OSC receiver during a trial. A second program can take over the single feedback destination. After that program stops, reconnect Companion and verify the panel and recorder states separately.
+If a request stays pending, check the state in SpatialMAS before trying again. Losing the connection can leave recording active. SpatialMAS sends feedback to one destination. To keep Companion connected while running a compatible local program, use the [OSC bridge](companion.html#osc-bridge).
 
-**For additional trial controls**, use the supported Run, Setup and Session actions in Companion. For example, you can pause the simulation, change the active panel tab or select the next scenario's placement. Check the next layout and centre before resetting. Finish recording before using the remote reset or clear actions.
+Before resetting or clearing a scene remotely, finish recording and check the next layout and centre. [Pausing a scene](companion.html#pause) leaves the recording active.
+
+## Try Proximity Feedback {#proximity-feedback}
+
+In Crowd Avoidance, a pyramid turns from blue through violet to gold as it approaches the participant’s head. Hands can push it away while it is still blue. The colour map leaves the movement and sound rules unchanged.
+
+1. **Choose the pack.** In Companion, open **Run → Scenario packs → Try Proximity Feedback**. Alternatively, select **Install pack** and open `scenario-packs/proximity-feedback.json` from the extracted [researcher kit](downloads.html#researcher-kit).
+2. **Prepare the scene.** Check the colour strip and settings. Select **Install colour map**, then **Load pack**. If already installed, load it from the list. **Next colour map** is a draft.
+3. **Launch and confirm.** Connect to a compatible app. Stop any recording, hand replay or bridge. Check the centre in **Setup**, then choose **Launch pack** in **Run**. Wait for **Active colour map · Proximity Feedback v1.0.0**. If confirmation is missing, [check the connection and map](companion.html#scenario-packs) before trying again.
+
+### Check the trial
+
+Open **Session → Colour map and settings** before recording. After the trial, check the `scenario_pack` event in `session_events.csv` for the pack ID, version and actual colours. Keep the original pack, the recording ZIP and the adjacent Companion JSON together.
+
+To compare with standard colours, stop recording and choose **Use standard colours → Reload scenario**. Keep the centre, Compact layout and settings the same, including all 16 pyramids. **Reset scene** keeps the active map.
+
+For a slower activity with standard colours, install `scenario-packs/slow-crowd.json` from the kit. Choose **Install preset → Load preset**, then launch the scenario.
 
 ## Preview, record and replay hand joints {#hand-joints}
 
-Open **Researcher Panel → Session → Hand joints** on Quest or desktop. The normal session records one pose per tracked hand in `xr_embodiment.csv`. Use the optional joint controls for the palm, wrist and fingers. A mouse and keyboard provide no physical hand measurements. You can still review a headset recording on desktop.
+On compatible versions, open **Researcher Panel → Session → Hand joints**. The standard recording contains one pose per tracked hand in `xr_embodiment.csv`. Use the optional controls for the palm, wrist and fingers. A mouse and keyboard provide no physical hand measurements. You can still review a headset recording on desktop.
+
+In [Companion’s hand monitor](companion.html#hand-monitor), **Stream hand joints** shows live movement and **Record hand joints** saves observations in the next recording. Check consent for each use. Enabling one does not enable the other.
 
 | Control | What it does |
 |:---|:---|
@@ -93,7 +117,8 @@ Open **Researcher Panel → Session → Hand joints** on Quest or desktop. The n
 
 Look beside the **OSC IN / OUT** lights on any researcher tab. A red hand with a dot means the session is recording joints. A cyan hand with waves means joint streaming has a destination. A cyan hand with waves and a red dot means both. Colours follow the skeleton settings. The icon stays hidden for preview alone, an armed recorder, or a stream waiting for a destination unless the other output is active. It indicates output mode only. Check **Session** for tracking gaps and check your OSC receiver for delivery.
 
-### Check both hands before the trial
+<details class="hand-tools">
+<summary>How do I check hand tracking before the trial?</summary>
 
 1. **Test the intended setup.** Enable hand tracking, put down the controllers and select **Show skeleton**. Check standalone Quest and Quest Link separately if you use both. Joint availability, source labels and hand scale can differ between runtimes.
 2. **Move one hand at a time.** Spread your fingers, bend the index finger and touch the thumb to each fingertip. Look for the matching movements over the translucent hand. The default skeleton is pale for preview, red for recording, cyan for streaming, and cyan with red joints for both. Dim colours indicate a configured output awaiting activation. The panel gives the exact state.
@@ -105,15 +130,21 @@ Look beside the **OSC IN / OUT** lights on any researcher tab. A red hand with a
 
 **Optical** identifies a hand the runtime reports as tracked without a controller. When the source is **Controller**, the app excludes controller animation from the finger measurements. **Unknown** means the runtime did not identify the source reliably. Valid poses can still appear under **Unknown**. If the study requires confirmed optical input, use only the **Optical** observations and document the input method.
 
-### Stream live joints to a computer
+</details>
 
-Start the receiving program on your computer. Follow the [OSC connection guide](connect.html#connection) to send `/connect` to the app with the computer’s reply IP and listening port. Check for `/test/alive/` with `OK`, then enable **Stream OSC**. The app has one feedback destination. A later connection test or an agent command that supplies a new reply address can redirect the stream.
+<details class="hand-tools">
+<summary>How do I stream hand joints directly to another program?</summary>
+
+For a direct connection without Companion, start the receiving program on your computer. Follow the [OSC connection guide](connect.html#connection) to send `/connect` to the app with the computer’s reply IP and listening port. Check for `/test/alive/` with `OK`, then enable **Stream OSC**. The app has one feedback destination. A later connection test or an agent command that supplies a new reply address can redirect the stream.
 
 - **OSC waiting for destination** means the app needs a registered receiver. Repeat `/connect` with the correct reply address.
 - **OSC active** means the app is sending. Check arrival at the receiver, including its listening port and firewall settings. Look for `/xr/hands/joints/left` and `/xr/hands/joints/right` at a target of 25 updates per second. The two messages share an observation number and time. UDP packets can be lost. Positions and radii use millimetres on OSC and metres in the CSV. The existing `/xr/hands/pose` message stays separate.
 - A controller can set `/xr/hands/joints/record` and `/xr/hands/joints/stream` with integer 1 or 0. Send `/xr/hands/joints/get` without arguments to request `/xr/hands/joints/state` and `/xr/hands/joints/quality`. While streaming, periodic quality reports target four per second. Use `/recorder/start` and `/recorder/stop` separately for the session. Turn **Stream OSC** off when finished.
 
-### Replay a saved session
+</details>
+
+<details class="hand-tools">
+<summary>How do I replay recorded hand movements in SpatialMAS?</summary>
 
 1. Stop recording and choose **Session → Replay saved session**. Use **Previous** and **Next** to find the session’s UTC folder name. Select **Load** and wait for indexing to finish. While a session is loading or loaded, recording stays disabled, even when replay is paused.
 2. Choose **Play** or **Pause** and select **0.25×**, **0.5×**, **1×** or **2×**. Drag along the timeline to seek. In XR, hold the pinch or trigger while dragging. **Step back** and **Step forward** move one observation. Seeking and stepping pause playback.
@@ -122,11 +153,15 @@ Start the receiving program on your computer. Follow the [OSC connection guide](
 
 **No joint sessions** means the app found no local joint files. To review a Quest export on a Windows desktop, extract the ZIP. Copy the dated session folder containing `xr_hand_joints.csv` into the desktop app’s log folder, usually `%USERPROFILE%\AppData\LocalLow\uio\SpatialMAS\SpatialMAS_Logs`. Keep the original folder name and avoid overwriting another session. Select **Refresh** in the replay chooser. If the app reports an unsupported file or invalid sample, try an unedited copy from the original ZIP.
 
+</details>
+
 ## Check your session files {#keep-the-complete-recording}
 
 The ZIP contains measurements and event logs. If your protocol needs video or a recording of the sound heard by the participant, capture that separately. Extract the ZIP and keep the six standard files and any optional joint file together. In `session_metadata.json` inside the ZIP, look for `sessionId` (the recording identifier) and `startedUtc` (the start time in UTC). Open a CSV file in a spreadsheet and check for data rows below the headings. Analyse the data according to your needs. For example, if the participant moved a cube, follow its `Id` in `object_state.csv` across successive samples.
 
-The following files are included in the ZIP. See [Data Dictionary for Session Files](#recording-data-dictionary) for what each file contains.
+**Saved with Companion?** Copy the whole folder from [Library](companion.html#library). The JSON file beside the ZIP holds the local review and any linked notes, labels and markers. Keep it with the ZIP. The `session_metadata.json` file inside the ZIP describes the SpatialMAS recording.
+
+See the [Data Dictionary for Session Files](recording-data-dictionary.html) for the fields in each file.
 
 | File | What it tells you |
 |------|-------------------|
@@ -307,7 +342,9 @@ One row contains both hands, with 26 joint positions and orientations per side w
 | `*_qx`, `*_qy`, `*_qz`, `*_qw` | World orientation of that joint as one quaternion in X, Y, Z, W order. |
 | `*_radius_m` | Joint radius in metres when available. |
 
-Each mask uses OpenXR joint numbers as bit positions, beginning with bit 0. The order is palm 0, wrist 1, thumb 2–5, index 6–10, middle 11–15, ring 16–20 and little finger 21–25. Finger joints run from the metacarpal to the tip. For example, check bit 10 of `R_valid_mask` before analysing `R_IndexTip`. The Unity repository’s `docs/HAND_JOINTS.md` gives the complete schema and OSC decoding example.
+The file contains 439 columns. After the session and tracking fields, each joint has eight columns, first for the left hand (`L_`) and then for the right (`R_`). In the table, replace `*` with the side and joint name. For example, `R_IndexTip_x_m` gives the right index fingertip’s X coordinate in metres.
+
+Each mask uses OpenXR joint numbers as bit positions, starting at 0. The order is palm 0, wrist 1, thumb 2–5, index 6–10, middle 11–15, ring 16–20 and little finger 21–25. Each finger runs from metacarpal through proximal, intermediate and distal joints to the tip. The thumb has no intermediate joint. Check bit 10 of `R_valid_mask` before using the right index fingertip. See [hand joint feedback](osc-api.html#joint-feedback) for the differences between live and saved observations.
 
 </details>
 
@@ -429,7 +466,7 @@ Check alignment again after the headset wakes or the tracking origin changes. Th
 Use the scene and preset names shown in your delivered build. These examples illustrate activities you can select for a session.
 
 - **1 · [Crowd Avoidance](crowd-avoidance.html).** Move among virtual pyramids and observe changes in their motion and sound.
-  - To try a different colour map, open **Run → Scenario packs → Try Proximity Feedback** in Companion. Select **Install colour map**, **Load pack**, then **Launch pack**. Wait for **Active colour map** and the pack version before recording. Blue pyramids turn violet and then gold as they approach the participant’s head. To return to standard colours, choose **Use standard colours** and **Reload scenario**.
+  - [Try Proximity Feedback](#proximity-feedback) to change how the pyramids show head distance.
 - **2 · [Swarmalators](swarmalators.html).** Move a coloured cube and listen as the rhythms of neighbouring objects change.
 - **3 · Attractors.** Move a cyan attractor or a red repeller to change the paths of nearby objects.
 - **4 · [Musical Encounters](musical-encounters.html).** Bring two red cubes close together to sustain a note. Move the green diamond to reposition the arena and its moving spheres.
@@ -438,4 +475,8 @@ Use the scene and preset names shown in your delivered build. These examples ill
 
 ### Use an optional controller
 
-To control a scene with another program, see [What is OSC?](what-is-osc.html) and the [connection guide](connect.html). Run the controller on your computer. If it changes an existing scene, open that scene first. If it creates the scene, choose **External OSC**. The [Sound Orbits example](python-controller.html) includes the Python source, commands and expected feedback.
+To control a scene with another program, see [What is OSC?](what-is-osc.html) and the [direct connection guide](connect.html). Run the controller on your computer. If it changes an existing scene, open that scene first. If it creates the scene, choose **External OSC**. The [standalone Sound Orbits example](python-controller.html) includes the Python source, commands and expected feedback. To keep Companion connected, use the separate [Sound Orbits bridge example](companion.html#sound-orbits).
+
+In [Sculpt the Swarm](companion.html#sculpt-the-swarm), a participant uses their hands to move 40 spheres. Compare motion alone, motion with light, motion with sound and motion with both. In the combined condition, the spheres producing sound light up.
+
+For a timing task, [Polyrhythms](companion.html#polyrhythms) lets the participant clap in time with moving cursors. Pause the scenario to hold the score and task clock while the recording continues. The bridge examples are supplied separately from the researcher kit. Check consent and the required hand and audio permissions before the trial.
